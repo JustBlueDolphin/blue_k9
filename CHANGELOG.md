@@ -2,6 +2,12 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.4 (2026-12-08)
+
+- Added **GTA V Enhanced (Gen9)** versions of all four placeable K9 training props and archetype definitions (`blue_k9_weed.ydr`, `blue_k9_narcotics.ydr`, `blue_k9_money.ydr`, `blue_k9_explosives.ydr`, `blue_k9_props.ytyp`) under `stream_enhanced/`, converted cleanly in strict mode (`--fail-on-error`) using Cfx.re's Alchemist so a single `blue_k9` resource works seamlessly on both Legacy (Gen8) and Enhanced (Gen9) clients.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.3 (2026-12-08)
 
 - Added built-in support for the ONX K9 Dobermann addon ped (`onx_k9dobermann`) in `Config.K9Ped.AllowedModels` and `Config.K9Ped.Breeds`.

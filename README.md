@@ -50,7 +50,7 @@ The installable release ZIP contains the compiled FiveM assets in `stream/`. Eac
   - Carrying configurable masking items (`vacuum_seal_bag`, `coffee_beans`, `bleach`, `cologne`, `air_freshener` in `Config.Masking`) reduces scent scores by a category-specific or global percentage.
   - Stacked reductions are hard-capped at `MaxReduction` (`0.65` by default — never 100% undetectable) so Veteran and Master K9s with sharper thresholds can still catch large masked hauls.
 - **Fake Training Drugs & Live Training Decoy Mode**:
-  - Ready-to-paste `ox_inventory` dummy items (`k9_training_weed`, `k9_training_narcotics`, `k9_training_money`, `k9_training_explosives` in [install/ox_inventory_items.lua](install/ox_inventory_items.lua)) let handlers run detection exercises without carrying real contraband (even while `IgnoreLeoPlayers = true`).
+  - Ready-to-paste `ox_inventory` dummy items (`k9_training_weed`, `k9_training_narcotics`, `k9_training_money`, `k9_training_explosives` in [install/ox_inventory_items.lua](install/ox_inventory_items.lua)) let handlers run detection exercises without carrying real contraband (even while `IgnoreLeoPlayers = true`), and include custom 3D placeable props for both **GTA V Legacy** (`stream/`) and **GTA V Enhanced / Gen9** (`stream_enhanced/`, converted with Cfx.re Alchemist).
   - Officers can toggle **Training Decoy** mode via `/k9decoy` (or `/k9`) so K9s can smell their real duty firearms and gear during live kennel or field exercises — no fake gun item required.
 - **Weather Effects**:
   - Outdoor weather (`Config.Weather`) dynamically scales scent intensity, detection range, and tracking trail lifetime (e.g. `RAIN`, `THUNDER`, `SNOW`, `BLIZZARD` dampen scents and shorten trails).
