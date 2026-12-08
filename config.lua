@@ -815,6 +815,9 @@ Config.K9Ped = {
 }
 
 -- =============================================================================
--- Debug
+-- Version Check & Debug
 -- =============================================================================
+-- Check GitHub Releases on server startup via ox_lib's lib.versionCheck.
+Config.VersionCheck = true
+
 Config.Debug = false

@@ -1283,3 +1283,7 @@ exports('LockTrack', function(k9Src, targetSrc)
     TriggerClientEvent('blue_k9:client:trackUpdated', k9Src, lockedTracks[k9Src])
     return true
 end)
+
+if Config.VersionCheck ~= false and lib and lib.versionCheck then
+    lib.versionCheck('JustBlueDolphin/blue_k9')
+end
