@@ -59,7 +59,10 @@ if cfg.PickupCommand and cfg.PickupCommand ~= '' then
     RegisterCommand(cfg.PickupCommand, function() pickUp() end, false)
 end
 
+local targetRegistered = false
+
 local function registerTarget()
+    if targetRegistered or #models == 0 then return end
     exports.ox_target:addModel(models, {{
         name = 'blue_k9:collectAid',
         label = 'Pick up training aid',
@@ -71,9 +74,13 @@ local function registerTarget()
             if aid then pickUp(aid.id) end
         end,
     }})
+    targetRegistered = true
 end
 
 if GetResourceState('ox_target') == 'started' then registerTarget() end
 AddEventHandler('onClientResourceStart', function(name)
     if name == 'ox_target' then registerTarget() end
+end)
+AddEventHandler('onClientResourceStop', function(name)
+    if name == 'ox_target' then targetRegistered = false end
 end)

@@ -2,6 +2,12 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.2 (2026-12-08)
+
+- Fixed duplicate `ox_target` registration warnings (`Warning: Replacing existing target option 'blue_k9:collectAid'`) on client startup by guarding `addModel` against firing twice when `ox_target` is already running and resetting only if `ox_target` stops.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.1 (2026-12-08)
 
 - Rebuilt the backs of both placeable training pouches. The cannabis pouch has an overlapping green cuff and a snap-fastened belt loop. The narcotics pouch has two belt straps, a stitched crosspiece and a continuous fabric panel around the zipper.
