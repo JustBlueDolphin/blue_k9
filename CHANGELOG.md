@@ -2,6 +2,13 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.1 (2026-12-08)
+
+- Rebuilt the backs of both placeable training pouches. The cannabis pouch has an overlapping green cuff and a snap-fastened belt loop. The narcotics pouch has two belt straps, a stitched crosspiece and a continuous fabric panel around the zipper.
+- Added dedicated rear textures and retained the strap shapes in the distance models. [Rear close-up](docs/pouch-backs.webp)
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.0 (2026-12-08)
 
 - Added four placeable training aids matching the inventory artwork. The green and purple pouches, practice cash bundle and inert scent canister each have a textured 3D model, embedded collision and a distance LOD.

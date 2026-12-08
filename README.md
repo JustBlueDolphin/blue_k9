@@ -14,7 +14,9 @@ Collect an aid with **Pick up training aid** in `ox_target` or by standing besid
 
 ![Inventory artwork and rendered training props](docs/training-props.webp)
 
-The installable release ZIP contains the compiled FiveM assets in `stream/`. Each editable Blender model includes its packed texture. [Blender source files](https://github.com/JustBlueDolphin/blue_k9/tree/v1.1.0/art)
+[View the backs of both training pouches up close](docs/pouch-backs.webp)
+
+The installable release ZIP contains the compiled FiveM assets in `stream/`. Each editable Blender model includes its packed texture. [Blender source files](https://github.com/JustBlueDolphin/blue_k9/tree/v1.1.1/art)
 
 ### Scent Mode and other features
 

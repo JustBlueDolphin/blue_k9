@@ -253,11 +253,12 @@ def patch(f, name, outline, front, swatch=0, detail=True, relief=.65, finish="fa
 
 
 def build_weed(parts, mat):
+    import weed_back
     f = Frame("weed", parts, mat)
     shell(f, "Padded insert inside the open sleeve",
           [(81,49),(98,48),(173,44),(186,47),(190,57),(190,199),(182,210),
            (96,225),(83,224),(79,215),(78,65)], -19, (-16,-4,21))
-    rolled_web(f, "Continuous bound canvas sleeve and fold-over flap", [
+    sleeve = rolled_web(f, "Continuous bound canvas sleeve and fold-over flap", [
         (85,154,196,141,-28.0,23), (84,147,196,135,-28.7,21),
         (82,119,196,109,-29.1,5), (81.5,98,197,93,-29,0),
         (81.5,55,196,47,-28.4,.2), (80.5,42,195,38,-26,.2),
@@ -270,12 +271,9 @@ def build_weed(parts, mat):
         (70.9,233.6,179.8,214.9,8,.0), (77.6,234.6,186.5,215.6,-3,.0),
         (82.4,231.7,190.8,212.6,-12,.0), (85.1,224.4,193.8,204.2,-19,.0),
         (85.7,214.1,195.7,194.1,-22.6,.0), (84.4,169.2,195.6,151,-22.8,.0),
-        (83,107,193.6,100,-22.2,.0)], .103, .0035,rear_binding=True)
-    band_loop(f, "Stitched green hook-and-loop cuff", [
-        (54,99,30),(56,100,21),(69,102,1),(86,103,-24),(92,102.7,-31),
-        (115,101.6,-31.9),(157,98.1,-32.3),(195,94.1,-31.3),(200.4,94,-26),
-        (200.1,94.2,-18),(190,94,5),(176,92.9,26),(171,92.9,32),
-        (145,94.1,33),(83,97.3,33.4),(57,98.5,32)], (49.8,4.8,1.4))
+        (83,107,193.6,100,-22.2,.0)], .103, .0035)
+    band_loop(f, "Stitched green hook-and-loop cuff", weed_back.CUFF_POINTS, (49.8,4.8,1.4))
+    cuff = parts[-1]
     # The tab sits under the binding and above the front fabric.
     patch(f, "Sewn white edge label", [(175.9,46.6),(186.8,45.8),(188.6,79.3),(176.6,80.1)],
           -30.2, swatch=0, relief=.45)
@@ -283,6 +281,7 @@ def build_weed(parts, mat):
                                      (174.8,195.2,6.22,7.42)]):
         eyelet(f, f"Lower vent eyelet {i+1}", x,y,rx,ry,-23.8)
     f.finish_surfaces()
+    weed_back.build(f, sleeve, cuff)
 
 
 def pipe(f, name, pixels, depth, width, swatch=2, detail=True, surface=None,
@@ -452,12 +451,9 @@ def mesh_pocket(f):
 
 
 def build_narcotics(parts, mat):
+    import narc_back
     f = Frame("narcotics", parts, mat)
-    outline = [(50,72),(52,65),(57,61),(68,58.3),(85,57.6),(115,59.3),
-               (144,61.9),(156,64.6),(162.7,69.8),(166.3,79),(167.3,94),
-               (166.3,131),(165.2,172),(164.2,210),(162.4,223),(158,231.5),
-               (150,234.4),(139,234.1),(110,230.3),(79,225.4),(62,221.9),
-               (55,217),(51.5,209),(49.4,193),(47.7,153),(47.1,118),(47.9,91)]
+    outline = narc_back.OUTLINE
     case=shell(f, "Padded zippered case with curved side gusset",outline,-25,(24.1,-10,30),
                bulge=2.5)
     rear_center=Vector((108,145))
@@ -512,3 +508,4 @@ def build_narcotics(parts, mat):
         (86.4,11.5,0)],n=64,ribs=32,swatch=1)
     mesh_pocket(f)
     f.finish_surfaces()
+    narc_back.build(f, case)

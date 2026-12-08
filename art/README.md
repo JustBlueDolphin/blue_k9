@@ -4,6 +4,8 @@ Open any of the four `.blend` files in Blender to edit the mesh or its packed te
 
 **Made with AI** for JustBlueDolphin. The four models use the project's inventory artwork as references. Reverse faces and concealed surfaces were reconstructed from the visible materials.
 
+Each pouch uses a 2048×1024 atlas. The left half holds the source-facing artwork. The right half gives the rear panel, belt webbing and hardware their own texture coordinates. The major attachment shapes are present in both game LODs.
+
 ## Rebuild the Blender scenes
 
 The `references/` folder contains the registered 1024px WebP artwork. The Python files in `scripts/` build the geometry, unwrap the surfaces and bake each prop’s atlas. From this directory, run these commands with Blender on your path and Pillow and NumPy available to Python.

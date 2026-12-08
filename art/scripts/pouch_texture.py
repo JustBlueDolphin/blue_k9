@@ -4,6 +4,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter, ImageOps
 
+import narc_back
+import weed_back
+
 
 def prepare(icon_path, output_path):
     """Preserve the photographed faces at full size and fill UV gutters."""
@@ -65,4 +68,5 @@ def prepare(icon_path, output_path):
                 piece = ImageOps.mirror(swatch) if col % 2 else swatch
                 patch.paste(ImageOps.flip(piece) if row % 2 else piece, (x, y))
         atlas.paste(patch, target[:2])
-    atlas.save(output_path)
+    back = weed_back if weed else narc_back
+    back.bake(atlas).save(output_path)
