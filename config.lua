@@ -747,6 +747,7 @@ Config.K9Ped = {
         a_c_rottweiler = true,
         a_c_husky = true,
         a_c_retriever = true,
+        onx_k9dobermann = true, -- Optional ONX K9 Dobermann addon ped (auto-hidden in menu if not streamed)
         a_c_poodle = false,
         a_c_pug = false,
         a_c_westy = false,
@@ -788,6 +789,12 @@ Config.K9Ped = {
             components = {
                 { 0, 0, 0 },
             },
+        },
+        {
+            id = 'dobermann',
+            label = 'Dobermann (ONX Police K9)',
+            model = 'onx_k9dobermann',
+            optional = true, -- Only listed in /k9 when the model is streamed on the server
         },
     },
 

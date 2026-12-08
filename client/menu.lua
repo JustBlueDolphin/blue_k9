@@ -529,14 +529,16 @@ local function openK9PedMenu(state)
     local breeds = Config.K9Ped.Breeds or {}
     for i = 1, #breeds do
         local b = breeds[i]
-        options[#options + 1] = {
-            title = ('Breed: %s'):format(b.label),
-            description = (K9Ped.getCurrentBreed() == b.id and inForm) and 'Currently active' or 'Switch to this K9 breed',
-            icon = 'fas fa-shield-dog',
-            onSelect = function()
-                K9Ped.enter(b.id)
-            end,
-        }
+        if not b.optional or (b.model and IsModelInCdimage(joaat(b.model))) then
+            options[#options + 1] = {
+                title = ('Breed: %s'):format(b.label),
+                description = (K9Ped.getCurrentBreed() == b.id and inForm) and 'Currently active' or 'Switch to this K9 breed',
+                icon = 'fas fa-shield-dog',
+                onSelect = function()
+                    K9Ped.enter(b.id)
+                end,
+            }
+        end
     end
 
     lib.registerContext({

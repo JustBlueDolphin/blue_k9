@@ -8,13 +8,28 @@ local savedSnapshot = nil
 local currentBreedId = nil
 local loopingAction = nil
 
+local function isBreedAvailable(breed)
+    if type(breed) ~= 'table' or type(breed.model) ~= 'string' or breed.model == '' then
+        return false
+    end
+    if breed.optional and not IsModelInCdimage(joaat(breed.model)) then
+        return false
+    end
+    return true
+end
+
 local function findBreed(breedId)
     local breeds = Config.K9Ped.Breeds or {}
     if breedId then
         for i = 1, #breeds do
-            if breeds[i].id == breedId then
+            if breeds[i].id == breedId and isBreedAvailable(breeds[i]) then
                 return breeds[i]
             end
+        end
+    end
+    for i = 1, #breeds do
+        if isBreedAvailable(breeds[i]) then
+            return breeds[i]
         end
     end
     return breeds[1]

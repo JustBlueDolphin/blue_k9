@@ -2,6 +2,13 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.3 (2026-12-08)
+
+- Added built-in support for the ONX K9 Dobermann addon ped (`onx_k9dobermann`) in `Config.K9Ped.AllowedModels` and `Config.K9Ped.Breeds`.
+- Added automatic `IsModelInCdimage` filtering for `optional = true` K9 breeds so addon dog peds only appear in `/k9` when streamed on the server.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.2 (2026-12-08)
 
 - Fixed duplicate `ox_target` registration warnings (`Warning: Replacing existing target option 'blue_k9:collectAid'`) on client startup by guarding `addModel` against firing twice when `ox_target` is already running and resetting only if `ox_target` stops.
