@@ -1,3 +1,5 @@
 .DS_Store
 Thumbs.db
 *.log
+/art/work/
+/art/scripts/__pycache__/

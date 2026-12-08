@@ -587,11 +587,24 @@ lib.callback.register('blue_k9:server:scan', function(src, payload)
             end
         end
 
-        -- 3. Scan nearby ground drops (ox_inventory)
-        if Config.ScentMode.ScanDrops and type(payload.drops) == 'table' then
+        -- 3. Scan ox_inventory drops and placed training aids.
+        if Config.ScentMode.ScanDrops then
             local maxRange = ((tonumber(Config.ScentMode.DropRange) or 18.0) * wMods.rangeMult) + rangeBonus + 3.0
+            local function scanDrop(id, coords, items, xpKey)
+                local hits = BlueK9Logic.evaluateInventory(items, activeSkills, Config.ScentCategories, wMods.scentMult, maxCats, skillData, Config.Progression, Config.Masking)
+                if #hits == 0 then return end
+                resultDrops[#resultDrops + 1] = { id = id, x = coords.x, y = coords.y, z = coords.z, hits = hits }
+                if detectionXp > 0 then
+                    for h = 1, #hits do awardFieldXp(src, hits[h].id, xpKey, detectionXp) end
+                end
+            end
+
+            for _, aid in ipairs(K9TrainingProps.nearby(k9Bucket, k9Coords, maxRange)) do
+                -- Replacing the same type of training aid keeps the same Field XP cooldown.
+                scanDrop(aid.id, aid.coords, {{ name = aid.item, count = 1 }}, 'training:' .. aid.item)
+            end
             local seenDrops = {}
-            local limit = math.min(#payload.drops, 24)
+            local limit = type(payload.drops) == 'table' and math.min(#payload.drops, 24) or 0
 
             for i = 1, limit do
                 local dropId = payload.drops[i]
@@ -599,21 +612,7 @@ lib.callback.register('blue_k9:server:scan', function(src, payload)
                     seenDrops[dropId] = true
                     local coords, items = Bridge.getDropItems(dropId, includeContainers)
                     if coords and items and dist3(k9Coords, coords) <= maxRange then
-                        local hits = BlueK9Logic.evaluateInventory(items, activeSkills, Config.ScentCategories, wMods.scentMult, maxCats, skillData, Config.Progression, Config.Masking)
-                        if #hits > 0 then
-                            resultDrops[#resultDrops + 1] = {
-                                id = dropId,
-                                x = coords.x,
-                                y = coords.y,
-                                z = coords.z,
-                                hits = hits,
-                            }
-                            if detectionXp > 0 then
-                                for h = 1, #hits do
-                                    awardFieldXp(src, hits[h].id, 'd:' .. dropId, detectionXp)
-                                end
-                            end
-                        end
+                        scanDrop(dropId, coords, items, 'd:' .. dropId)
                     end
                 end
             end

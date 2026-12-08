@@ -2,9 +2,21 @@
 
 A configurable FiveM **Player Police K9** resource that replaces generic text-alert K9 scripts with **client-local colored Scent Vision smoke**, **multi-discipline K9 skill certifications**, **timed Scent Mode**, **player / vehicle / ground-drop detection**, **human scent tracking trails**, and **optional built-in K9 ped & dog actions**.
 
-**Made with AI**: this resource's code, tests, and documentation were created with AI assistance using **Gemini 4 Neon** at JustBlueDolphin's request. `ox_lib`, `ox_inventory`, `ox_target`, `oxmysql`, `qbx_core`, `qb-core`, `es_extended`, and `illenium-appearance` belong to their respective authors; `blue_k9` integrates with their exports/APIs.
+**Made with AI** at JustBlueDolphin's request. Gemini 4 Neon assisted with the original resource. Codex assisted with the placeable training aids, their 3D models and the inventory integration. The integrated resources (`ox_lib`, `ox_inventory`, `ox_target`, `oxmysql`, `qbx_core`, `qb-core`, `es_extended` and `illenium-appearance`) belong to their respective authors.
 
 ## Features
+
+### Place a scent exercise
+
+Use a cannabis pouch, narcotics pouch, practice cash bundle or inert scent canister from your `ox_inventory` while facing a level spot. Another player can search for it in Scent Mode with the matching K9 skill. The aid stays in that routing bucket until someone picks it up, including across resource restarts.
+
+Collect an aid with **Pick up training aid** in `ox_target` or by standing beside it and running `/k9pickup`. One item moves between the inventory and the ground each time, retaining its metadata. Set `Config.TrainingProps.MaxPlaced` to change the server-wide limit (default 128). Placement uses OneSync. Each model has embedded textures, collision and two levels of detail.
+
+![Inventory artwork and rendered training props](docs/training-props.webp)
+
+The installable release ZIP contains the compiled FiveM assets in `stream/`. Each editable Blender model includes its packed texture. [Blender source files](https://github.com/JustBlueDolphin/blue_k9/tree/v1.1.0/art)
+
+### Scent Mode and other features
 
 - **Colored Scent Smoke (K9-Only Vision)**:
   - Uses local non-networked GTA particle effects (`StartParticleFxLooped*`) so **only the K9 in active Scent Mode** sees colored scent plumes — suspects never see smoke coming off themselves.
@@ -60,9 +72,10 @@ A configurable FiveM **Player Police K9** resource that replaces generic text-al
 
 1. Place `blue_k9` into your server's `resources` folder (e.g. `resources/[blue]/blue_k9`).
 2. Add `ensure blue_k9` to your `server.cfg` after `ox_lib`, `ox_inventory`, your framework (`qbx_core` / `qb-core` / `es_extended`), and `ox_target`.
-3. Review `config.lua` to match your server's police jobs, item names, thresholds, smoke colors, and Scent Mode timers.
+3. Review `config.lua` to match your server's police jobs, item names, thresholds, smoke colors, and Scent Mode timers. If you keep your own config during an upgrade, copy in the new `Config.TrainingProps` section to enable placement.
 4. *(Optional)* Copy the fake K9 training pouches and/or criminal scent-masking items from [install/ox_inventory_items.lua](install/ox_inventory_items.lua) into your `ox_inventory/data/items.lua`, and copy the included WebP icons from `install/images/*.webp` into `ox_inventory/web/images/`.
-5. Start your server — the `blue_k9_profiles` MySQL table is created automatically on startup.
+5. If you already installed the four training items before v1.1.0, update their definitions too. Each needs `consume = 0`, `close = true`, its existing WebP icon and `client.export = 'blue_k9.placeTrainingAid'`. Reload the inventory definitions at your next server restart.
+6. Start your server — the `blue_k9_profiles` MySQL table is created automatically on startup.
 
 ## Commands & Default Keybinds
 
@@ -75,6 +88,7 @@ A configurable FiveM **Player Police K9** resource that replaces generic text-al
 | `/k9untrack` | — | Clear the active tracking lock |
 | `/k9bite` | — | Lunge / leg-latch onto a fleeing suspect (requires `apprehension` skill) |
 | `/k9decoy` | — | Toggle LEO Training Decoy mode so K9s can smell your real duty gear & training items |
+| `/k9pickup` | — | Collect the nearest placed training aid |
 | `/k9ped` | — | Toggle built-in K9 dog form (when `Config.K9Ped.Enabled = true`) |
 
 All commands and default keybinds can be changed or disabled in `config.lua`.

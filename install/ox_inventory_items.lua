@@ -19,18 +19,20 @@
 
 return {
     -- -------------------------------------------------------------------------
-    -- Fake K9 Training Pouches (1x1, lightweight, stackable, non-usable)
+    -- Use a training aid to place one on the ground. Keep consume = 0:
+    -- blue_k9 transfers the item after the prop is ready.
     -- Matched by Config.TrainingDecoy.DummyItems & Config.ScentCategories
     -- -------------------------------------------------------------------------
     ['k9_training_weed'] = {
         label = 'K9 Training Dummy (Cannabis)',
         weight = 100,
         stack = true,
-        close = false,
+        close = true,
         consume = 0,
         description = 'Harmless scented training pouch used for K9 cannabis detection exercises.',
         client = {
             image = 'k9_training_weed.webp',
+            export = 'blue_k9.placeTrainingAid',
         },
     },
 
@@ -38,11 +40,12 @@ return {
         label = 'K9 Training Dummy (Narcotics)',
         weight = 100,
         stack = true,
-        close = false,
+        close = true,
         consume = 0,
         description = 'Harmless scented training pouch used for K9 narcotics detection exercises.',
         client = {
             image = 'k9_training_narcotics.webp',
+            export = 'blue_k9.placeTrainingAid',
         },
     },
 
@@ -50,11 +53,12 @@ return {
         label = 'K9 Training Dummy (Currency)',
         weight = 100,
         stack = true,
-        close = false,
+        close = true,
         consume = 0,
         description = 'Marked dummy currency bundle used for K9 cash detection exercises.',
         client = {
             image = 'k9_training_money.webp',
+            export = 'blue_k9.placeTrainingAid',
         },
     },
 
@@ -62,11 +66,12 @@ return {
         label = 'K9 Training Dummy (Explosives)',
         weight = 150,
         stack = true,
-        close = false,
+        close = true,
         consume = 0,
-        description = 'Inert chemical scent pouch used for K9 explosives detection exercises.',
+        description = 'Inert scent canister used for K9 explosives detection exercises.',
         client = {
             image = 'k9_training_explosives.webp',
+            export = 'blue_k9.placeTrainingAid',
         },
     },
 

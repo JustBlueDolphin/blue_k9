@@ -18,6 +18,7 @@ K9Vfx = {}
 -- }
 local emitters = {}
 local loadedAssets = {}
+local generation = 0
 
 local function ensureAsset(asset)
     if loadedAssets[asset] and HasNamedPtfxAssetLoaded(asset) then
@@ -46,6 +47,7 @@ local function removeEmitter(key)
 end
 
 function K9Vfx.clearAll()
+    generation = generation + 1
     for key in pairs(emitters) do
         removeEmitter(key)
     end
@@ -65,9 +67,9 @@ local function getCategoryVfxConfig(catId, isTrail)
     return cat or {}, asset, name, color
 end
 
-local function spawnEmitter(spec, scale, alpha)
+local function spawnEmitter(spec, scale, alpha, scanGeneration)
     local cat, asset, name, color = getCategoryVfxConfig(spec.catId, spec.kind == 'trail')
-    if not ensureAsset(asset) then
+    if not ensureAsset(asset) or scanGeneration ~= generation then
         return nil
     end
 
@@ -168,9 +170,8 @@ local function canSeeTarget(k9Ped, entity, coords)
     end
     if coords then
         local start = GetEntityCoords(k9Ped) + vec3(0.0, 0.0, 0.4)
-        local handle = StartShapeTestLosProbe(start.x, start.y, start.z, coords.x, coords.y, coords.z + 0.3, 17, k9Ped, 0)
-        local _, hit = GetShapeTestResult(handle)
-        return hit == 0
+        local hit = lib.raycast.fromCoords(start, coords + vec3(0.0, 0.0, 0.3), 17, 0)
+        return not hit
     end
     return true
 end
@@ -184,6 +185,7 @@ function K9Vfx.applyScan(scan, rampFactor)
         return
     end
 
+    local scanGeneration = generation
     local k9Ped = PlayerPedId()
     local k9Coords = GetEntityCoords(k9Ped)
     local desired = {}
@@ -336,6 +338,8 @@ function K9Vfx.applyScan(scan, rampFactor)
         desired = kept
     end
 
+    -- Scent Mode can end while a line-of-sight probe is pending.
+    if scanGeneration ~= generation then return end
     -- Remove emitters no longer present
     for key in pairs(emitters) do
         if not desired[key] then
@@ -346,6 +350,7 @@ function K9Vfx.applyScan(scan, rampFactor)
     -- Spawn new emitters or update existing ones smoothly
     local fadeFrac = tonumber(Config.Vfx.FadeStartFraction) or 0.65
     for key, spec in pairs(desired) do
+        if scanGeneration ~= generation then return end
         local distF = BlueK9Logic.distanceFactor(spec.dist, spec.maxRange, fadeFrac)
         local cat = Config.ScentCategories[spec.catId] or {}
         local scale, alpha = BlueK9Logic.computeVfxParams(spec.intensity, cat, distF, rampFactor)
@@ -373,7 +378,7 @@ function K9Vfx.applyScan(scan, rampFactor)
                 existing.alpha = alpha
             end
         else
-            local em = spawnEmitter(spec, scale, alpha)
+            local em = spawnEmitter(spec, scale, alpha, scanGeneration)
             if em then
                 emitters[key] = em
             end

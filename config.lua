@@ -595,6 +595,19 @@ Config.TrainingDecoy = {
     },
 }
 
+-- Use these ox_inventory items to set a physical training aid on the ground.
+Config.TrainingProps = {
+    Enabled = true,
+    MaxPlaced = 128,
+    PickupCommand = 'k9pickup',
+    Models = {
+        k9_training_weed = 'blue_k9_weed',
+        k9_training_narcotics = 'blue_k9_narcotics',
+        k9_training_money = 'blue_k9_money',
+        k9_training_explosives = 'blue_k9_explosives',
+    },
+}
+
 -- =============================================================================
 -- Weather Effects on Scents & Tracking Trails
 -- =============================================================================

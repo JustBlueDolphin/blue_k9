@@ -2,6 +2,14 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.0 (2026-12-08)
+
+- Added four placeable training aids matching the inventory artwork. The green and purple pouches, practice cash bundle and inert scent canister each have a textured 3D model, embedded collision and a distance LOD.
+- Players can place an aid through its inventory Use action and retrieve it with `ox_target` or `/k9pickup`. Aids retain their item metadata and persist in their routing bucket across resource restarts.
+- K9s can detect placed aids with their existing scent skills in Scent Mode. Server owners can configure the models and placement limit in `Config.TrainingProps`. Existing installations should update the four item definitions from `install/ox_inventory_items.lua`.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.0.0 (2026-12-08)
 
 - Initial public release of `blue_k9`:

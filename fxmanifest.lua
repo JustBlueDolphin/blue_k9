@@ -5,7 +5,10 @@ lua54 'yes'
 name 'blue_k9'
 author 'JustBlueDolphin'
 description 'Player police K9 scent vision, skill-based colored smoke detection (players, vehicles, drops), human scent tracking, and optional K9 ped actions'
-version '1.0.0'
+version '1.1.0'
+
+files { 'stream/blue_k9_props.ytyp' }
+data_file 'DLC_ITYP_REQUEST' 'stream/blue_k9_props.ytyp'
 
 shared_scripts {
     '@ox_lib/init.lua',
@@ -15,6 +18,7 @@ shared_scripts {
 
 client_scripts {
     'bridge/client.lua',
+    'client/training_props.lua',
     'client/vfx.lua',
     'client/k9_ped.lua',
     'client/scent.lua',
@@ -27,6 +31,7 @@ server_scripts {
     'server/db.lua',
     'server/residual.lua',
     'server/tracking.lua',
+    'server/training_props.lua',
     'server/main.lua',
 }
 
