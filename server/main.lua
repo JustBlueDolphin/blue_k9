@@ -10,7 +10,7 @@ local drillCooldowns = {}        -- drillCooldowns[src] = readyAtSeconds
 local activeDrills = {}          -- activeDrills[src] = { catId = string, startedAt = number }
 local fieldXpLock = {}           -- fieldXpLock[src] = { [targetKey] = readyAtSeconds }
 local lockedTracks = {}          -- lockedTracks[src] = { identifier = string, label = string }
-local trainingDecoys = {}        -- trainingDecoys[src] = true | nil
+local praiseCooldowns = {}       -- praiseCooldowns[k9Src] = readyAtSeconds
 local apprehensionCooldowns = {} -- apprehensionCooldowns[src] = readyAtSeconds
 local apprehensionImmunity = {}  -- apprehensionImmunity[targetSrc] = readyAtSeconds
 
@@ -61,9 +61,8 @@ end
 ---@return { id: string, intensity: number }[]
 local function evaluatePlayerTarget(targetSrc, activeSkills, mult, maxCats, skillData, includeContainers)
     local isLeo = Bridge.isOnDutyLeo(targetSrc)
-    local isDecoy = trainingDecoys[targetSrc] == true
 
-    if Config.ScentMode.IgnoreLeoPlayers and isLeo and not isDecoy then
+    if Config.ScentMode.IgnoreLeoPlayers and isLeo then
         local decoyCfg = Config.TrainingDecoy
         if decoyCfg and decoyCfg.Enabled and decoyCfg.AlwaysSmellDummyItemsOnLeo then
             local items = Bridge.getPlayerItems(targetSrc, includeContainers)
@@ -293,27 +292,7 @@ lib.callback.register('blue_k9:server:getState', function(src)
         cooldownRemaining = cdRem,
         drillCooldownRemaining = drillCdRem,
         lockedTrack = lockedTracks[src],
-        isDecoy = trainingDecoys[src] == true,
     }
-end)
-
----Toggle Training Decoy mode for an authorized LEO so K9s can smell their gear & training pouches.
-lib.callback.register('blue_k9:server:toggleDecoy', function(src)
-    local decoyCfg = Config.TrainingDecoy
-    if not decoyCfg or not decoyCfg.Enabled or not decoyCfg.AllowLeoDecoyToggle then
-        return { ok = false, reason = 'decoy_disabled' }
-    end
-    if not Bridge.isAuthorizedK9(src, false) then
-        return { ok = false, reason = 'not_authorized' }
-    end
-
-    if trainingDecoys[src] then
-        trainingDecoys[src] = nil
-    else
-        trainingDecoys[src] = true
-    end
-
-    return { ok = true, active = trainingDecoys[src] == true }
 end)
 
 ---Toggle Scent Mode on or off with full server-side validation and cooldown enforcement.
@@ -644,8 +623,40 @@ lib.callback.register('blue_k9:server:scan', function(src, payload)
 end)
 
 -- =============================================================================
--- K9 Skill Learning, Training Drills & Forget Skill
+-- Physical Training Aid Imprinting Drills & Skill Management
+-- (Requires physically standing next to a placed training pouch or scent rag)
 -- =============================================================================
+
+local function resolveAidCategory(aid)
+    if type(aid) ~= 'table' then return nil end
+    if aid.kind == 'scent_rag' then
+        return 'tracking'
+    end
+    local map = Config.TrainingProps and Config.TrainingProps.ItemCategories
+    return type(map) == 'table' and map[aid.item] or nil
+end
+
+local function validatePhysicalAid(src, aidId)
+    if not K9TrainingProps or not K9TrainingProps.get then
+        return nil, 'no_training_aid'
+    end
+    local aid = K9TrainingProps.get(aidId)
+    if not aid then
+        return nil, 'no_training_aid'
+    end
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 or not DoesEntityExist(ped) then
+        return nil, 'invalid_ped'
+    end
+    if aid.bucket ~= GetPlayerRoutingBucket(src) or dist3(GetEntityCoords(ped), aid.coords) > 3.2 then
+        return nil, 'too_far'
+    end
+    local catId = resolveAidCategory(aid)
+    if not catId then
+        return nil, 'invalid_category'
+    end
+    return catId
+end
 
 local function validateDrillRequest(src, catId)
     if not Bridge.isAuthorizedK9(src) then
@@ -701,21 +712,26 @@ local function validateDrillRequest(src, catId)
     return true
 end
 
-lib.callback.register('blue_k9:server:startDrill', function(src, catId)
+lib.callback.register('blue_k9:server:startDrill', function(src, aidId)
+    local catId, aidReason = validatePhysicalAid(src, aidId)
+    if not catId then
+        return { ok = false, reason = aidReason }
+    end
     local ok, reason, cd = validateDrillRequest(src, catId)
     if not ok then
         return { ok = false, reason = reason, cooldown = cd }
     end
 
     activeDrills[src] = {
+        aidId = aidId,
         catId = catId,
         startedAt = nowSec(),
     }
 
-    return { ok = true }
+    return { ok = true, catId = catId }
 end)
 
-lib.callback.register('blue_k9:server:completeDrill', function(src, catId, passed)
+lib.callback.register('blue_k9:server:completeDrill', function(src, aidId, passed)
     local pending = activeDrills[src]
     activeDrills[src] = nil
 
@@ -723,8 +739,13 @@ lib.callback.register('blue_k9:server:completeDrill', function(src, catId, passe
         return { ok = false, reason = 'drill_failed' }
     end
 
-    if not pending or pending.catId ~= catId then
+    if not pending or pending.aidId ~= aidId then
         return { ok = false, reason = 'no_active_drill' }
+    end
+
+    local catId, aidReason = validatePhysicalAid(src, aidId)
+    if not catId or catId ~= pending.catId then
+        return { ok = false, reason = aidReason or 'no_training_aid' }
     end
 
     local ok, reason, cd = validateDrillRequest(src, catId)
@@ -840,24 +861,6 @@ lib.callback.register('blue_k9:server:setSelfSkills', function(src, skills)
     })
 
     return { ok = true, skills = profile.skills, skillData = profile.skillData }
-end)
-
----Save preferred K9 breed in the player's K9 profile.
-lib.callback.register('blue_k9:server:setBreed', function(src, breedId)
-    if not Bridge.isAuthorizedK9(src) then
-        return { ok = false }
-    end
-    local identifier = Bridge.getIdentifier(src)
-    if not identifier then return { ok = false } end
-
-    local _, skillData = resolveSkillProfile(src)
-    K9DB.save(identifier, {
-        characterName = Bridge.getPlayerName(src),
-        skillData = skillData,
-        breed = type(breedId) == 'string' and breedId or nil,
-        updatedBy = Bridge.getPlayerName(src),
-    })
-    return { ok = true }
 end)
 
 -- =============================================================================
@@ -1063,6 +1066,24 @@ lib.callback.register('blue_k9:server:lockTrack', function(src, req)
             awardFieldXp(src, 'tracking', 'tv:' .. driverId, trackXp)
         end
         return { ok = true, lockedTrack = lockedTracks[src] }
+    elseif kind == 'rag' then
+        local ragId = type(req.ragId) == 'string' and req.ragId or nil
+        local aid = ragId and K9TrainingProps and K9TrainingProps.get and K9TrainingProps.get(ragId) or nil
+        if not aid or aid.kind ~= 'scent_rag' or aid.bucket ~= k9Bucket then
+            return { ok = false, reason = 'no_scent_found' }
+        end
+        if dist3(k9Coords, aid.coords) > lockDist then
+            return { ok = false, reason = 'too_far' }
+        end
+        if not K9Tracking.hasRagTrail(ragId) then
+            return { ok = false, reason = 'no_scent_found' }
+        end
+        local ragTrailId = K9Tracking.ragIdentifier(ragId)
+        lockedTracks[src] = { identifier = ragTrailId, label = 'Scent Rag Trail' }
+        if trackXp > 0 then
+            awardFieldXp(src, 'tracking', 'rag:' .. ragId, trackXp)
+        end
+        return { ok = true, lockedTrack = lockedTracks[src] }
     else
         -- Default: sniff nearest suspect or ground breadcrumb within LockDistance
         local bestPlayerSrc, bestPlayerDist = nil, lockDist
@@ -1098,7 +1119,11 @@ lib.callback.register('blue_k9:server:lockTrack', function(src, req)
 
         local nearestTrail = K9Tracking.findNearestTrail(src, lockDist)
         if nearestTrail then
-            lockedTracks[src] = { identifier = nearestTrail.identifier, label = 'Ground Trail' }
+            local isTraining = K9Tracking.isTrainingTrail(nearestTrail.identifier)
+            lockedTracks[src] = {
+                identifier = nearestTrail.identifier,
+                label = nearestTrail.label or (isTraining and 'Scent Rag Trail' or 'Ground Trail'),
+            }
             if trackXp > 0 then
                 awardFieldXp(src, 'tracking', 'tt:' .. nearestTrail.identifier, trackXp)
             end
@@ -1111,6 +1136,81 @@ end)
 
 lib.callback.register('blue_k9:server:clearTrack', function(src)
     lockedTracks[src] = nil
+    return { ok = true }
+end)
+
+-- =============================================================================
+-- Handler <-> K9 RP Interaction Callbacks (Pet/Praise & Cruiser Assist)
+-- =============================================================================
+
+lib.callback.register('blue_k9:server:praiseK9', function(src, targetSrc)
+    local hCfg = Config.Handler
+    if not hCfg or not hCfg.Enabled then
+        return { ok = false, reason = 'handler_disabled' }
+    end
+    if not Bridge.isOnDutyLeo(src) then
+        return { ok = false, reason = 'not_authorized' }
+    end
+    local k9Src = tonumber(targetSrc)
+    if not k9Src or k9Src == src or not isK9PedServer(k9Src) then
+        return { ok = false, reason = 'invalid_target' }
+    end
+    local hPed = GetPlayerPed(src)
+    local k9Ped = GetPlayerPed(k9Src)
+    if not hPed or hPed == 0 or not k9Ped or k9Ped == 0
+        or GetPlayerRoutingBucket(src) ~= GetPlayerRoutingBucket(k9Src)
+        or dist3(GetEntityCoords(hPed), GetEntityCoords(k9Ped)) > 4.0
+    then
+        return { ok = false, reason = 'too_far' }
+    end
+
+    local now = nowSec()
+    local reduced = 0
+    if not praiseCooldowns[k9Src] or praiseCooldowns[k9Src] <= now then
+        local cdSec = tonumber(hCfg.PraiseCooldownSeconds) or 30
+        praiseCooldowns[k9Src] = now + cdSec
+        local shave = tonumber(hCfg.PraiseCooldownReductionSeconds) or 8
+        if shave > 0 and cooldowns[k9Src] and cooldowns[k9Src] > now then
+            local newReady = math.max(now, cooldowns[k9Src] - shave)
+            reduced = math.ceil(cooldowns[k9Src] - newReady)
+            cooldowns[k9Src] = newReady > now and newReady or nil
+        end
+    end
+
+    TriggerClientEvent('blue_k9:client:praised', k9Src, Bridge.getPlayerName(src), reduced)
+    return { ok = true, reduced = reduced }
+end)
+
+lib.callback.register('blue_k9:server:handlerVehicleK9', function(src, targetSrc, vehNetId, action)
+    local hCfg = Config.Handler
+    if not hCfg or not hCfg.Enabled or hCfg.AllowVehicleAssist == false then
+        return { ok = false, reason = 'handler_disabled' }
+    end
+    if not Bridge.isOnDutyLeo(src) then
+        return { ok = false, reason = 'not_authorized' }
+    end
+    local k9Src = tonumber(targetSrc)
+    if not k9Src or k9Src == src or not isK9PedServer(k9Src) then
+        return { ok = false, reason = 'invalid_target' }
+    end
+    local hPed = GetPlayerPed(src)
+    local k9Ped = GetPlayerPed(k9Src)
+    if not hPed or hPed == 0 or not k9Ped or k9Ped == 0
+        or GetPlayerRoutingBucket(src) ~= GetPlayerRoutingBucket(k9Src)
+        or dist3(GetEntityCoords(hPed), GetEntityCoords(k9Ped)) > 6.0
+    then
+        return { ok = false, reason = 'too_far' }
+    end
+
+    local netId = tonumber(vehNetId) or 0
+    if action == 'enter' then
+        local veh = netId > 0 and NetworkGetEntityFromNetworkId(netId) or 0
+        if not veh or veh == 0 or not DoesEntityExist(veh) or dist3(GetEntityCoords(hPed), GetEntityCoords(veh)) > 6.0 then
+            return { ok = false, reason = 'invalid_target' }
+        end
+    end
+
+    TriggerClientEvent('blue_k9:client:handlerVehicle', k9Src, netId, action == 'exit' and 'exit' or 'enter')
     return { ok = true }
 end)
 
@@ -1174,8 +1274,8 @@ lib.callback.register('blue_k9:server:apprehend', function(src, targetSrc)
         return { ok = false, reason = 'too_far' }
     end
 
-    if appCfg.IgnoreLeoTargets and Bridge.isOnDutyLeo(targetSrc) and not trainingDecoys[targetSrc] then
-        return { ok = false, reason = 'leo_target' }
+    if appCfg.IgnoreLeoTargets and Bridge.isOnDutyLeo(targetSrc) then
+        return { ok = false, reason = 'target_leo' }
     end
 
     if apprehensionImmunity[targetSrc] and apprehensionImmunity[targetSrc] > now then
@@ -1209,7 +1309,7 @@ AddEventHandler('playerDropped', function()
     activeDrills[src] = nil
     fieldXpLock[src] = nil
     lockedTracks[src] = nil
-    trainingDecoys[src] = nil
+    praiseCooldowns[src] = nil
     apprehensionCooldowns[src] = nil
     apprehensionImmunity[src] = nil
 end)
@@ -1281,6 +1381,10 @@ exports('LockTrack', function(k9Src, targetSrc)
     lockedTracks[k9Src] = { identifier = targetId, label = 'Suspect Scent' }
     TriggerClientEvent('blue_k9:client:trackUpdated', k9Src, lockedTracks[k9Src])
     return true
+end)
+
+exports('RegisterCrimeScene', function(coords, label, suspectSrc, bucket)
+    return K9Tracking.registerCrimeScene(coords, label, suspectSrc, bucket)
 end)
 
 if Config.VersionCheck ~= false and lib and lib.versionCheck then

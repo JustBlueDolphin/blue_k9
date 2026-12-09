@@ -24,7 +24,12 @@ local function spawnAid(id, aid)
     SetEntityOrphanMode(entity, 2)
     SetEntityHeading(entity, aid.heading)
     FreezeEntityPosition(entity, true)
-    Entity(entity).state:set('blueK9Aid', { id = id, heading = aid.heading }, true)
+    Entity(entity).state:set('blueK9Aid', {
+        id = id,
+        heading = aid.heading,
+        item = aid.item,
+        kind = aid.kind or 'pouch',
+    }, true)
     entities[id] = entity
     entityIds[entity] = id
     return true
@@ -44,6 +49,19 @@ local function playerOnFoot(src)
     end
 end
 
+---Look up a placed physical training aid by ID (used by physical sniffing drills & scent rag lock-on).
+function K9TrainingProps.get(id)
+    local aid = type(id) == 'string' and placed[id] or nil
+    if not aid then return nil end
+    return {
+        id = id,
+        item = aid.item,
+        kind = aid.kind or 'pouch',
+        coords = coordsOf(aid),
+        bucket = aid.bucket,
+    }
+end
+
 ---Only nearby aids in this world may be collected or contribute to a scan.
 function K9TrainingProps.nearby(bucket, origin, radius)
     local found = {}
@@ -51,7 +69,7 @@ function K9TrainingProps.nearby(bucket, origin, radius)
         if aid.bucket == bucket then
             local point = coordsOf(aid)
             if #(origin - point) <= radius then
-                found[#found + 1] = { id = id, item = aid.item, coords = point }
+                found[#found + 1] = { id = id, item = aid.item, kind = aid.kind or 'pouch', coords = point }
             end
         end
     end
@@ -76,7 +94,7 @@ lib.callback.register('blue_k9:server:placeAid', function(src, slot, item, point
     nextId = nextId + 1
     local id = 'aid_' .. nextId
     local aid = {
-        item = item, model = cfg.Models[item], metadata = owned.metadata,
+        item = item, model = cfg.Models[item], kind = 'pouch', metadata = owned.metadata,
         x = point.x, y = point.y, z = point.z, heading = GetEntityHeading(ped), bucket = bucket,
     }
     if not spawnAid(id, aid) then return 'The prop could not be placed. Try again nearby.' end
@@ -89,6 +107,49 @@ lib.callback.register('blue_k9:server:placeAid', function(src, slot, item, point
     placed[id] = aid
     count = count + 1
     SetResourceKvp(saveKey, json.encode(placed))
+    return true
+end)
+
+lib.callback.register('blue_k9:server:placeScentRag', function(src, slot, point)
+    local ragCfg = cfg.ScentRag
+    local ped = playerOnFoot(src)
+    if not cfg.Enabled or not ragCfg or not ragCfg.Enabled or not ped then
+        return 'Scent rag placement is unavailable.'
+    end
+    local ragItem = ragCfg.Item or 'k9_scent_rag'
+    local ragModel = ragCfg.Model or 'prop_rag_01'
+    if type(slot) ~= 'number' or slot < 1 or slot % 1 ~= 0 or type(point) ~= 'vector3'
+        or not (#(GetEntityCoords(ped) - point) <= 2.2)
+    then
+        return 'Use the scent rag from your inventory on nearby ground.'
+    end
+    if count >= cfg.MaxPlaced then return 'Pick up an existing training aid before placing another.' end
+
+    local bucket = GetPlayerRoutingBucket(src)
+    if #K9TrainingProps.nearby(bucket, point, 0.22) > 0 then return 'Choose a clear spot for the scent rag.' end
+    local inv = exports.ox_inventory
+    local owned = inv:GetSlot(src, slot)
+    if not owned or owned.name ~= ragItem or owned.count < 1 then return 'The scent rag has moved.' end
+
+    nextId = nextId + 1
+    local id = 'aid_' .. nextId
+    local aid = {
+        item = ragItem, model = ragModel, kind = 'scent_rag', metadata = owned.metadata,
+        x = point.x, y = point.y, z = point.z, heading = GetEntityHeading(ped), bucket = bucket,
+    }
+    if not spawnAid(id, aid) then return 'The scent rag could not be placed. Try again nearby.' end
+    local ok, removed = pcall(function() return inv:RemoveItem(src, ragItem, 1, owned.metadata, slot) end)
+    if not ok or not removed then
+        DeleteEntity(entities[id])
+        entities[id] = nil
+        return 'The scent rag has moved.'
+    end
+    placed[id] = aid
+    count = count + 1
+    SetResourceKvp(saveKey, json.encode(placed))
+    if K9Tracking and K9Tracking.startRagTrail then
+        K9Tracking.startRagTrail(src, id, point)
+    end
     return true
 end)
 
@@ -118,6 +179,9 @@ lib.callback.register('blue_k9:server:collectAid', function(src, requestedId)
     placed[id] = nil
     count = count - 1
     SetResourceKvp(saveKey, json.encode(placed))
+    if aid.kind == 'scent_rag' and K9Tracking and K9Tracking.clearRagTrail then
+        K9Tracking.clearRagTrail(id)
+    end
     local entity = currentEntity(id)
     if entity then DeleteEntity(entity) end
     entities[id] = nil

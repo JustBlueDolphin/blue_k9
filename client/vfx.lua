@@ -58,11 +58,11 @@ local function getCategoryVfxConfig(catId, isTrail)
     local asset = (cat and cat.ptfx and cat.ptfx.asset)
         or (isTrail and Config.Tracking.PtfxAsset)
         or Config.Vfx.DefaultPtfxAsset
-        or 'core'
+        or 'blue_k9_scent'
     local name = (cat and cat.ptfx and cat.ptfx.name)
         or (isTrail and Config.Tracking.PtfxName)
         or Config.Vfx.DefaultPtfxName
-        or 'exp_grd_bzgas_smoke'
+        or 'k9_scent_smoke'
     local color = BlueK9Logic.normalizeColor(cat and cat.color)
     return cat or {}, asset, name, color
 end
@@ -110,10 +110,11 @@ local function spawnEmitter(spec, scale, alpha, scanGeneration)
     else
         local c = spec.coords
         if not c then return nil end
+        local rotZ = (tonumber(spec.heading) or 0.0) + 0.0
         handle = StartParticleFxLoopedAtCoord(
             name,
             c.x + off.x, c.y + off.y, c.z + off.z,
-            0.0, 0.0, 0.0,
+            0.0, 0.0, rotZ,
             scale,
             false, false, false, false
         )
@@ -123,14 +124,16 @@ local function spawnEmitter(spec, scale, alpha, scanGeneration)
         return nil
     end
 
-    SetParticleFxLoopedColour(handle, color.r, color.g, color.b, false)
-    SetParticleFxLoopedAlpha(handle, alpha)
+    SetParticleFxLoopedColour(handle, color.r + 0.0, color.g + 0.0, color.b + 0.0, false)
+    SetParticleFxLoopedAlpha(handle, alpha + 0.0)
 
     return {
         handle = handle,
         kind = spec.kind,
         entity = spec.entity,
         coords = spec.coords,
+        offset = off,
+        heading = tonumber(spec.heading) or 0.0,
         catId = spec.catId,
         category = cat,
         intensity = spec.intensity,
@@ -315,10 +318,11 @@ function K9Vfx.applyScan(scan, rampFactor)
                 queueSpec(key, {
                     kind = 'trail',
                     coords = coords,
+                    heading = tonumber(pt.h) or 0.0,
                     catId = 'tracking',
                     intensity = pt.freshness,
                     maxRange = trackRange,
-                    offset = vec3(0.0, 0.0, 0.15),
+                    offset = vec3(0.0, 0.0, 0.20),
                     dist = dist,
                 }, prio)
             end
@@ -369,6 +373,18 @@ function K9Vfx.applyScan(scan, rampFactor)
             existing.intensity = spec.intensity
             existing.coords = spec.coords
             existing.entity = spec.entity
+            if spec.kind == 'trail' and spec.coords then
+                local newH = tonumber(spec.heading) or 0.0
+                if math.abs((existing.heading or 0.0) - newH) > 5.0 then
+                    local off = existing.offset or vec3(0.0, 0.0, 0.20)
+                    SetParticleFxLoopedOffsets(
+                        existing.handle,
+                        spec.coords.x + off.x, spec.coords.y + off.y, spec.coords.z + off.z,
+                        0.0, 0.0, newH + 0.0
+                    )
+                    existing.heading = newH
+                end
+            end
             if math.abs(existing.scale - scale) > 0.015 then
                 SetParticleFxLoopedScale(existing.handle, scale)
                 existing.scale = scale

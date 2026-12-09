@@ -17,7 +17,6 @@ local focusFilter = {}       -- map: [catId] = true when enabled in focus filter
 local lockedTrack = nil      -- { identifier, label }
 local hudVisible = false
 local screenFilterApplied = false
-local isDecoy = false
 local latchSlowToken = 0
 
 -- Hash-to-name lookup for weather modifiers
@@ -159,14 +158,6 @@ end
 
 function K9Scent.getLockedTrack()
     return lockedTrack
-end
-
-function K9Scent.isDecoy()
-    return isDecoy
-end
-
-function K9Scent.setDecoy(val)
-    isDecoy = val == true
 end
 
 -- =============================================================================
@@ -434,9 +425,9 @@ function K9Scent.reasonMessage(reason, cooldown)
         return 'You must be on a K9 dog ped to do that.'
     elseif reason == 'no_skills' then
         if Config.Skills and Config.Skills.Mode == 'certified' then
-            return 'Your K9 is not trained in any scent categories yet. Contact a supervisor (/k9cert).'
+            return 'Your K9 is not trained in any scent categories yet. Ask a supervisor to certify you (/k9cert).'
         end
-        return 'Your K9 is not trained in any scent categories yet. Open /k9 -> K9 Skills & Training to learn your first scent.'
+        return 'Your K9 is not trained in any scents yet. Sniff a placed training pouch or scent rag to start learning.'
     elseif reason == 'cooldown' then
         return ('Your K9 needs a moment to recover (%ds remaining).'):format(cooldown or 0)
     elseif reason == 'tracking_disabled' then
@@ -485,8 +476,10 @@ function K9Scent.reasonMessage(reason, cooldown)
         return 'Cannot apprehend an on-duty LEO officer.'
     elseif reason == 'no_target_nearby' then
         return 'No suspect on foot close enough to apprehend.'
-    elseif reason == 'decoy_disabled' then
-        return 'Training Decoy mode is disabled on this server.'
+    elseif reason == 'no_training_aid' then
+        return 'Stand beside a placed physical training pouch or scent rag to train that scent.'
+    elseif reason == 'handler_disabled' then
+        return 'Handler interactions are disabled on this server.'
     end
     return 'Action could not be completed.'
 end
@@ -507,10 +500,6 @@ function K9Scent.toggle(forceState)
         scentRampSec = tonumber(res.rampUp) or 0
         if type(res.skills) == 'table' or type(res.skillData) == 'table' then
             K9Scent.setSkillProfile(res.skills or ownedSkills, res.skillData or skillData)
-        end
-
-        if Config.ScentMode.PlayStartAnim and ClientBridge.isK9Ped(PlayerPedId()) then
-            K9Ped.playAction('sniff', true)
         end
 
         applyScreenEffect(true)
@@ -561,57 +550,36 @@ function K9Scent.clearTrack()
     updateHud()
 end
 
----Toggle live Training Decoy mode for an authorized LEO officer.
-function K9Scent.toggleDecoy()
-    local res = lib.callback.await('blue_k9:server:toggleDecoy', false)
-    if not res or not res.ok then
-        ClientBridge.notify(K9Scent.reasonMessage(res and res.reason, res and res.cooldown), 'error')
-        return false
-    end
-
-    if res.isDecoy ~= nil then
-        isDecoy = res.isDecoy == true
-    elseif res.decoy ~= nil then
-        isDecoy = res.decoy == true
-    else
-        isDecoy = not isDecoy
-    end
-
-    if isDecoy then
-        ClientBridge.notify('Training Decoy mode ON — K9s can now smell your gear & fake training items.', 'success')
-    else
-        ClientBridge.notify('Training Decoy mode OFF.', 'inform')
-    end
-    return isDecoy
-end
-
----Lunge / leg-latch apprehension on the closest suspect on foot.
-function K9Scent.apprehend()
+---Lunge / leg-latch apprehension on `targetServerId` (or the closest suspect on foot).
+---@param targetServerId number?
+function K9Scent.apprehend(targetServerId)
     if not Config.Apprehension or not Config.Apprehension.Enabled then
         ClientBridge.notify(K9Scent.reasonMessage('apprehension_disabled'), 'error')
         return false
     end
 
-    local k9Ped = PlayerPedId()
-    local k9Coords = GetEntityCoords(k9Ped)
-    local myPlayerId = PlayerId()
-    local searchRange = (tonumber(Config.Apprehension.MaxRange) or 2.8) + 0.4
+    local bestSrvId = tonumber(targetServerId)
+    if not bestSrvId then
+        local k9Ped = PlayerPedId()
+        local k9Coords = GetEntityCoords(k9Ped)
+        local myPlayerId = PlayerId()
+        local searchRange = (tonumber(Config.Apprehension.MaxRange) or 2.8) + 0.4
 
-    local bestSrvId = nil
-    local bestDist = searchRange + 0.01
-    local activePlayers = GetActivePlayers()
-    for i = 1, #activePlayers do
-        local pIdx = activePlayers[i]
-        if pIdx ~= myPlayerId then
-            local ped = GetPlayerPed(pIdx)
-            if ped and ped ~= 0 and DoesEntityExist(ped)
-                and not IsPedDeadOrDying(ped, true)
-                and not IsPedInAnyVehicle(ped, false)
-            then
-                local dist = #(k9Coords - GetEntityCoords(ped))
-                if dist <= searchRange and dist < bestDist then
-                    bestDist = dist
-                    bestSrvId = GetPlayerServerId(pIdx)
+        local bestDist = searchRange + 0.01
+        local activePlayers = GetActivePlayers()
+        for i = 1, #activePlayers do
+            local pIdx = activePlayers[i]
+            if pIdx ~= myPlayerId then
+                local ped = GetPlayerPed(pIdx)
+                if ped and ped ~= 0 and DoesEntityExist(ped)
+                    and not IsPedDeadOrDying(ped, true)
+                    and not IsPedInAnyVehicle(ped, false)
+                then
+                    local dist = #(k9Coords - GetEntityCoords(ped))
+                    if dist <= searchRange and dist < bestDist then
+                        bestDist = dist
+                        bestSrvId = GetPlayerServerId(pIdx)
+                    end
                 end
             end
         end
@@ -672,6 +640,31 @@ end)
 RegisterNetEvent('blue_k9:client:trackUpdated', function(track)
     lockedTrack = track
     updateHud()
+end)
+
+RegisterNetEvent('blue_k9:client:notify', function(msg, ntype)
+    if type(msg) == 'string' and msg ~= '' then
+        ClientBridge.notify(msg, ntype or 'inform')
+    end
+end)
+
+RegisterNetEvent('blue_k9:client:praised', function(handlerName, reducedSec)
+    local who = (type(handlerName) == 'string' and handlerName ~= '') and handlerName or 'Your handler'
+    if (tonumber(reducedSec) or 0) > 0 then
+        ClientBridge.notify(('%s praised you! Scent recovery boosted (-%ds cooldown).'):format(who, reducedSec), 'success')
+    else
+        ClientBridge.notify(('%s petted and praised you! Good dog!'):format(who), 'success')
+    end
+end)
+
+RegisterNetEvent('blue_k9:client:handlerVehicle', function(vehNetId, action)
+    if action == 'exit' then
+        K9Ped.exitVehicle()
+        return
+    end
+    local veh = (vehNetId and vehNetId > 0 and NetworkDoesNetworkIdExist(vehNetId))
+        and NetworkGetEntityFromNetworkId(vehNetId) or nil
+    K9Ped.enterVehicle(veh)
 end)
 
 -- Received by a suspect when a Police K9 successfully latches onto their leg
@@ -763,50 +756,18 @@ CreateThread(function()
 end)
 
 -- =============================================================================
--- Commands, Keybinds & Client Exports
+-- Keybinds & Client Exports (Zero Player Chat Commands — Pure RP & Keybinds)
 -- =============================================================================
 
-if Config.Commands.ScentMode and Config.Commands.ScentMode ~= '' then
-    RegisterCommand(Config.Commands.ScentMode, function()
-        K9Scent.toggle()
-    end, false)
-end
-
-if Config.Commands.Track and Config.Commands.Track ~= '' then
-    RegisterCommand(Config.Commands.Track, function()
-        K9Scent.lockTrack({ kind = 'nearest' })
-    end, false)
-end
-
-if Config.Commands.ClearTrack and Config.Commands.ClearTrack ~= '' then
-    RegisterCommand(Config.Commands.ClearTrack, function()
-        K9Scent.clearTrack()
-    end, false)
-end
-
-if Config.K9Ped.Enabled and Config.Commands.Ped and Config.Commands.Ped ~= '' then
-    RegisterCommand(Config.Commands.Ped, function()
-        K9Ped.toggle()
-    end, false)
-end
-
-if Config.TrainingDecoy and Config.TrainingDecoy.Enabled and Config.TrainingDecoy.AllowLeoDecoyToggle
-    and Config.Commands.Decoy and Config.Commands.Decoy ~= ''
-then
-    RegisterCommand(Config.Commands.Decoy, function()
-        K9Scent.toggleDecoy()
-    end, false)
-end
-
 if Config.Apprehension and Config.Apprehension.Enabled then
-    if Config.Commands.Bite and Config.Commands.Bite ~= '' then
-        RegisterCommand(Config.Commands.Bite, function()
-            K9Scent.apprehend()
-        end, false)
-    end
-
     ClientBridge.registerKeybind('apprehension', 'K9: Apprehension / Leg-Latch', Config.Keybinds.Apprehension, function()
         K9Scent.apprehend()
+    end)
+end
+
+if Config.Tracking and Config.Tracking.Enabled then
+    ClientBridge.registerKeybind('track', 'K9: Sniff Nearest Scent Trail', Config.Keybinds.Track, function()
+        K9Scent.lockTrack({ kind = 'nearest' })
     end)
 end
 

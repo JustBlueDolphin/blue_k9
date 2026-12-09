@@ -459,6 +459,12 @@ local trainingDummyWeed = BlueK9Logic.evaluateInventory(
 )
 assertTrue(#trainingDummyWeed == 1 and trainingDummyWeed[1].id == 'weed', 'fake training item k9_training_weed triggers weed smoke')
 
+assertNear(BlueK9Logic.headingFromVector(0, 1), 0.0, 0.01, 'headingFromVector North (+Y) -> 0 deg')
+assertNear(BlueK9Logic.headingFromVector(-1, 0), 90.0, 0.01, 'headingFromVector West (-X) -> 90 deg')
+assertNear(BlueK9Logic.headingFromVector(0, -1), 180.0, 0.01, 'headingFromVector South (-Y) -> 180 deg')
+assertNear(BlueK9Logic.headingFromVector(1, 0), 270.0, 0.01, 'headingFromVector East (+X) -> 270 deg')
+assertNear(BlueK9Logic.headingFromVector(0, 0), 0.0, 0.01, 'headingFromVector zero vector -> 0 deg')
+
 print(('blue_k9 logic_test: %d passed, %d failed'):format(passed, failed))
 if failed > 0 then
     os.exit(1)

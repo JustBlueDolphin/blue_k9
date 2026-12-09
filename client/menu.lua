@@ -1,4 +1,8 @@
--- ox_lib menus (/k9 and /k9cert) and optional ox_target scent-locking for blue_k9.
+-- ox_lib menus (F6 K9 menu & /k9cert supervisor menu) and Handler <-> K9 ox_target RP interactions.
+
+K9Menu = {}
+
+local cachedIsSupervisor = false
 
 local function formatSkillList(skills)
     if type(skills) ~= 'table' or #skills == 0 then
@@ -169,16 +173,19 @@ local function buildSkillMetadata(prog, cat)
     }
 end
 
-local function runTrainingDrill(catId, state)
-    local cat = Config.ScentCategories[catId]
-    if type(cat) ~= 'table' then return end
-
-    local startRes = lib.callback.await('blue_k9:server:startDrill', false, catId)
+---Run a physical sniffing/imprinting drill over a real placed training pouch or scent rag.
+---@param aidId string
+---@param itemName string?
+function K9Menu.runPhysicalDrill(aidId, itemName)
+    local startRes = lib.callback.await('blue_k9:server:startDrill', false, aidId)
     if not startRes or not startRes.ok then
         ClientBridge.notify(K9Scent.reasonMessage(startRes and startRes.reason, startRes and startRes.cooldown), 'error')
-        openSkillDetailMenu(catId, state)
         return
     end
+
+    local catId = startRes.catId
+    local cat = catId and Config.ScentCategories[catId] or nil
+    local catLabel = (cat and cat.label) or tostring(catId or itemName or 'Scent')
 
     if ClientBridge.isK9Ped(PlayerPedId()) then
         K9Ped.playAction('sniff', true)
@@ -189,9 +196,8 @@ local function runTrainingDrill(catId, state)
         local difficulty = trainCfg.SkillCheckDifficulty or { 'easy', 'easy', 'medium' }
         local passed = lib.skillCheck(difficulty)
         if not passed then
-            local failRes = lib.callback.await('blue_k9:server:completeDrill', false, catId, false)
+            local failRes = lib.callback.await('blue_k9:server:completeDrill', false, aidId, false)
             ClientBridge.notify(K9Scent.reasonMessage(failRes and failRes.reason or 'drill_failed', failRes and failRes.cooldown), 'error')
-            openSkillsMenu(state)
             return
         end
     end
@@ -199,7 +205,7 @@ local function runTrainingDrill(catId, state)
     local duration = tonumber(trainCfg.DrillDurationMs) or 5000
     local completed = lib.progressBar({
         duration = duration,
-        label = ('Training %s scent...'):format(cat.label or catId),
+        label = ('Imprinting %s scent...'):format(catLabel),
         useWhileDead = false,
         canCancel = true,
         disable = {
@@ -208,24 +214,19 @@ local function runTrainingDrill(catId, state)
         },
     })
 
-    local res = lib.callback.await('blue_k9:server:completeDrill', false, catId, completed == true)
+    local res = lib.callback.await('blue_k9:server:completeDrill', false, aidId, completed == true)
     if not res or not res.ok then
         if not completed then
-            ClientBridge.notify('Training drill cancelled.', 'inform')
+            ClientBridge.notify('Training cancelled.', 'inform')
         else
             ClientBridge.notify(K9Scent.reasonMessage(res and res.reason, res and res.cooldown), 'error')
         end
-        openSkillsMenu(state)
         return
     end
 
     K9Scent.setSkillProfile(res.skills, res.skillData)
-    state = state or {}
-    state.skills = res.skills
-    state.skillData = res.skillData
 
     local newProg = BlueK9Logic.getSkillProgress(res.skillData and res.skillData[catId], Config.Progression)
-    local catLabel = cat.label or catId
     if res.unlockedNow then
         ClientBridge.notify(('Skill Unlocked! %s — Lv.1 %s'):format(catLabel, newProg.rankLabel), 'success')
     elseif res.leveledUp then
@@ -237,8 +238,6 @@ local function runTrainingDrill(catId, state)
     else
         ClientBridge.notify(('+%d XP in %s'):format(res.xpGain or 0, catLabel), 'success')
     end
-
-    openSkillsMenu(state)
 end
 
 openSkillDetailMenu = function(catId, state)
@@ -268,17 +267,20 @@ openSkillDetailMenu = function(catId, state)
     }
 
     if canDrill then
-        local xpGain = tonumber(trainCfg.XpPerDrill) or 25
+        local howDesc
+        if catId == 'tracking' then
+            howDesc = 'Have your handler place a K9 Scent Rag on the ground, then target it to imprint & track.'
+        elseif catId == 'firearms' or catId == 'apprehension' then
+            howDesc = 'Earn live field XP on patrol or request supervisor certification (/k9cert).'
+        else
+            howDesc = 'Have your handler place a matching physical training pouch on the ground, then target it to sniff & train.'
+        end
         options[#options + 1] = {
-            title = 'Run Scent Training Drill',
-            description = prog.unlocked
-                and ('Practice this scent (+%d XP toward next rank)'):format(xpGain)
-                or ('Train this scent (+%d XP toward unlocking Lv.1)'):format(xpGain),
-            icon = 'fas fa-dumbbell',
-            iconColor = '#4ade80',
-            onSelect = function()
-                runTrainingDrill(catId, state)
-            end,
+            title = 'How to Train This Scent',
+            description = howDesc,
+            icon = 'fas fa-box-open',
+            iconColor = '#38bdf8',
+            readOnly = true,
         }
     else
         local blockedDesc
@@ -288,12 +290,12 @@ openSkillDetailMenu = function(catId, state)
             elseif prog.level >= prog.maxLevel then
                 blockedDesc = 'This skill is already at Master rank.'
             elseif maxDrill ~= nil and prog.level >= maxDrill then
-                blockedDesc = 'Max drill rank reached — earn Field XP in Scent Mode to rank up further.'
+                blockedDesc = 'Max imprinting rank reached — earn Field XP finding hidden pouches or real contraband.'
             end
         else
             if not canLearn then
                 blockedDesc = (Config.Skills.Mode == 'self')
-                    and 'Unlock this skill via Choose K9 Specialties in /k9.'
+                    and 'Unlock this skill via Choose K9 Specialties.'
                     or 'Supervisor certification required (/k9cert).'
             elseif slotsFull then
                 blockedDesc = 'Skill slots full — forget another skill first to learn this scent.'
@@ -301,10 +303,10 @@ openSkillDetailMenu = function(catId, state)
         end
         if blockedDesc then
             options[#options + 1] = {
-                title = 'Training Drill Unavailable',
+                title = 'Training Info',
                 description = blockedDesc,
                 icon = 'fas fa-circle-info',
-                disabled = true,
+                readOnly = true,
             }
         end
     end
@@ -487,30 +489,22 @@ local function openFocusMenu()
     lib.showContext('blue_k9_focus')
 end
 
-local function openK9PedMenu(state)
-    local inForm = K9Ped.isInForm()
+local function openK9ActionsMenu()
     local options = {
         {
-            title = inForm and 'Exit K9 Form (Restore Human)' or 'Enter K9 Form',
-            description = inForm and 'Switch back to your officer appearance' or 'Transform into your police K9 ped',
-            icon = 'fas fa-dog',
-            onSelect = function()
-                K9Ped.toggle(state.breed)
-            end,
-        },
-        {
-            title = 'Sniff (Action)',
-            icon = 'fas fa-wind',
-            onSelect = function() K9Ped.playAction('sniff') end,
-        },
-        {
-            title = 'Bark / Alert (Action)',
+            title = 'Bark / Alert',
             description = 'Signal a positive hit to your handler',
             icon = 'fas fa-volume-high',
             onSelect = function() K9Ped.playAction('bark') end,
         },
         {
+            title = 'Sniff Ground',
+            icon = 'fas fa-wind',
+            onSelect = function() K9Ped.playAction('sniff') end,
+        },
+        {
             title = 'Sit (Toggle)',
+            description = 'Passive alert stance',
             icon = 'fas fa-paw',
             onSelect = function() K9Ped.playAction('sit') end,
         },
@@ -520,34 +514,25 @@ local function openK9PedMenu(state)
             onSelect = function() K9Ped.playAction('lay') end,
         },
         {
-            title = 'Enter / Exit Nearest Vehicle',
+            title = 'Stop Current Action',
+            icon = 'fas fa-stop',
+            onSelect = function() K9Ped.stopAction() end,
+        },
+        {
+            title = 'Hop In / Out of Nearest Vehicle',
+            description = 'Ride in the rear seat of your handler\'s cruiser',
             icon = 'fas fa-car-side',
             onSelect = function() K9Ped.toggleVehicle() end,
         },
     }
 
-    local breeds = Config.K9Ped.Breeds or {}
-    for i = 1, #breeds do
-        local b = breeds[i]
-        if not b.optional or (b.model and IsModelInCdimage(joaat(b.model))) then
-            options[#options + 1] = {
-                title = ('Breed: %s'):format(b.label),
-                description = (K9Ped.getCurrentBreed() == b.id and inForm) and 'Currently active' or 'Switch to this K9 breed',
-                icon = 'fas fa-shield-dog',
-                onSelect = function()
-                    K9Ped.enter(b.id)
-                end,
-            }
-        end
-    end
-
     lib.registerContext({
-        id = 'blue_k9_ped_menu',
-        title = 'K9 Ped & Actions',
+        id = 'blue_k9_actions_menu',
+        title = 'K9 Actions & Alerts',
         menu = 'blue_k9_main',
         options = options,
     })
-    lib.showContext('blue_k9_ped_menu')
+    lib.showContext('blue_k9_actions_menu')
 end
 
 local openSupervisorMenu
@@ -556,13 +541,14 @@ openMainMenu = function()
     local state = lib.callback.await('blue_k9:server:getState', false)
     if not state then return end
 
+    cachedIsSupervisor = state.isSupervisor == true
+
     if not state.authorized and not state.isSupervisor then
         ClientBridge.notify('You are not authorized to access the K9 Unit menu.', 'error')
         return
     end
 
     K9Scent.setSkillProfile(state.skills or {}, state.skillData or {})
-    K9Scent.setDecoy(state.isDecoy == true)
 
     local options = {}
 
@@ -639,8 +625,8 @@ openMainMenu = function()
             if canTrack then
                 local locked = K9Scent.getLockedTrack() or state.lockedTrack
                 options[#options + 1] = {
-                    title = 'Sniff & Lock Nearest Scent',
-                    description = locked and ('Locked: %s (click to re-lock)'):format(locked.label) or 'Lock onto nearest suspect or ground trail',
+                    title = 'Sniff Crime Scene / Nearest Scent',
+                    description = locked and ('Locked: %s (click to re-lock)'):format(locked.label) or 'Pick up fleeing suspect scent at a dispatch crime scene or nearest trail',
                     icon = 'fas fa-shoe-prints',
                     onSelect = function()
                         K9Scent.lockTrack({ kind = 'nearest' })
@@ -688,29 +674,12 @@ openMainMenu = function()
             end
         end
 
-        if Config.TrainingDecoy and Config.TrainingDecoy.Enabled and Config.TrainingDecoy.AllowLeoDecoyToggle then
-            local decoyOn = K9Scent.isDecoy()
+        if ClientBridge.isK9Ped(PlayerPedId()) then
             options[#options + 1] = {
-                title = 'Training Decoy Mode',
-                description = decoyOn
-                    and 'Currently ON — K9s can smell your real gear & fake drugs'
-                    or 'Currently OFF — click to act as a live K9 training decoy',
-                icon = 'fas fa-bullseye',
-                iconColor = decoyOn and '#4ade80' or '#94a3b8',
-                onSelect = function()
-                    K9Scent.toggleDecoy()
-                end,
-            }
-        end
-
-        if Config.K9Ped.Enabled then
-            options[#options + 1] = {
-                title = 'K9 Ped & Dog Actions',
-                description = K9Ped.isInForm() and 'Currently in K9 form' or 'Switch to K9 dog ped, bark, sit, vehicle entry',
+                title = 'K9 Actions & Alerts',
+                description = 'Bark/alert, sit, lay down, cruiser hop in/out',
                 icon = 'fas fa-dog',
-                onSelect = function()
-                    openK9PedMenu(state)
-                end,
+                onSelect = openK9ActionsMenu,
             }
         end
     end
@@ -881,14 +850,8 @@ openSupervisorMenu = function()
 end
 
 -- =============================================================================
--- Commands, Keybinds & Optional ox_target Integration
+-- Supervisor Command (/k9cert), Keybind (F6) & Handler <-> K9 ox_target
 -- =============================================================================
-
-if Config.Commands.Menu and Config.Commands.Menu ~= '' then
-    RegisterCommand(Config.Commands.Menu, function()
-        openMainMenu()
-    end, false)
-end
 
 if Config.Commands.Certify and Config.Commands.Certify ~= '' then
     RegisterCommand(Config.Commands.Certify, function()
@@ -900,12 +863,24 @@ ClientBridge.registerKeybind('menu', 'K9: Open K9 Unit Menu', Config.Keybinds.Me
     openMainMenu()
 end)
 
--- Optional ox_target options for locking onto a suspect or vehicle driver's scent
+-- Refresh supervisor flag once on startup so supervisors get ox_target Certify on K9 players
 CreateThread(function()
-    if not Config.Tracking.Enabled or not Config.Tracking.UseOxTarget then return end
+    Wait(2500)
+    local st = lib.callback.await('blue_k9:server:getState', false)
+    if st then
+        cachedIsSupervisor = st.isSupervisor == true
+        if st.authorized then
+            K9Scent.setSkillProfile(st.skills or {}, st.skillData or {})
+        end
+    end
+end)
+
+-- Global ox_target options for K9 tracking, apprehension, cruiser hop-in, and Handler <-> K9 RP
+CreateThread(function()
     if GetResourceState('ox_target') ~= 'started' then return end
 
     local function canTargetTrack()
+        if not Config.Tracking.Enabled or not Config.Tracking.UseOxTarget then return false end
         if Config.ScentMode.RequireK9Ped and not ClientBridge.isK9Ped(PlayerPedId()) then
             return false
         end
@@ -915,13 +890,34 @@ CreateThread(function()
         return true
     end
 
-    exports.ox_target:addGlobalPlayer({
+    local function canTargetApprehend(entity)
+        if not Config.Apprehension or not Config.Apprehension.Enabled then return false end
+        if not ClientBridge.isK9Ped(PlayerPedId()) then return false end
+        if ClientBridge.isK9Ped(entity) or IsPedInAnyVehicle(entity, false) or IsPedDeadOrDying(entity, true) then
+            return false
+        end
+        if Config.Apprehension.RequireSkill and not BlueK9Logic.hasSkill(K9Scent.getOwnedSkills(), 'apprehension') then
+            return false
+        end
+        return true
+    end
+
+    local function isHumanHandlerTargetingK9(entity)
+        if not Config.Handler or not Config.Handler.Enabled then return false end
+        if ClientBridge.isK9Ped(PlayerPedId()) then return false end
+        if not ClientBridge.isK9Ped(entity) then return false end
+        return ClientBridge.isOnDutyLeo()
+    end
+
+    local playerOpts = {
         {
             name = 'blue_k9:lock_player_scent',
-            label = 'K9: Lock Onto Scent',
+            label = 'K9: Sniff & Lock Onto Scent',
             icon = 'fas fa-paw',
             distance = Config.Tracking.LockDistance or 8.0,
-            canInteract = canTargetTrack,
+            canInteract = function(entity)
+                return canTargetTrack() and not ClientBridge.isK9Ped(entity)
+            end,
             onSelect = function(data)
                 if not data or not data.entity then return end
                 local idx = NetworkGetPlayerIndexFromPed(data.entity)
@@ -929,9 +925,137 @@ CreateThread(function()
                 K9Scent.lockTrack({ kind = 'player', targetSrc = GetPlayerServerId(idx) })
             end,
         },
-    })
+        {
+            name = 'blue_k9:apprehend_player',
+            label = 'K9: Apprehend / Latch Leg',
+            icon = 'fas fa-teeth-open',
+            distance = (Config.Apprehension and Config.Apprehension.MaxRange) or 2.8,
+            canInteract = canTargetApprehend,
+            onSelect = function(data)
+                if not data or not data.entity then return end
+                local idx = NetworkGetPlayerIndexFromPed(data.entity)
+                if idx == -1 then return end
+                K9Scent.apprehend(GetPlayerServerId(idx))
+            end,
+        },
+        {
+            name = 'blue_k9:praise_k9',
+            label = 'Pet / Praise K9',
+            icon = 'fas fa-heart',
+            distance = 2.5,
+            canInteract = isHumanHandlerTargetingK9,
+            onSelect = function(data)
+                if not data or not data.entity then return end
+                local idx = NetworkGetPlayerIndexFromPed(data.entity)
+                if idx == -1 then return end
+                local targetSrc = GetPlayerServerId(idx)
+                local hPed = PlayerPedId()
+                if not IsPedInAnyVehicle(hPed, false) and lib.requestAnimDict('creatures@rottweiler@tricks@', 1500) then
+                    TaskPlayAnim(hPed, 'creatures@rottweiler@tricks@', 'petting_franklin', 8.0, -8.0, 2600, 0, 0.0, false, false, false)
+                end
+                local res = lib.callback.await('blue_k9:server:praiseK9', false, targetSrc)
+                if res and res.ok then
+                    ClientBridge.notify('You praised your K9 partner.', 'success')
+                else
+                    ClientBridge.notify(K9Scent.reasonMessage(res and res.reason), 'error')
+                end
+            end,
+        },
+        {
+            name = 'blue_k9:put_k9_in_veh',
+            label = 'Put K9 in Nearby Cruiser',
+            icon = 'fas fa-car-side',
+            distance = 3.0,
+            canInteract = function(entity)
+                if not isHumanHandlerTargetingK9(entity) or Config.Handler.AllowVehicleAssist == false then
+                    return false
+                end
+                if IsPedInAnyVehicle(entity, false) then return false end
+                local veh = lib.getClosestVehicle(GetEntityCoords(entity), 5.0, false)
+                return veh ~= nil and veh ~= 0
+            end,
+            onSelect = function(data)
+                if not data or not data.entity then return end
+                local idx = NetworkGetPlayerIndexFromPed(data.entity)
+                if idx == -1 then return end
+                local veh = lib.getClosestVehicle(GetEntityCoords(data.entity), 5.0, false)
+                if not veh or veh == 0 then
+                    ClientBridge.notify('No vehicle close enough.', 'error')
+                    return
+                end
+                local netId = NetworkGetNetworkIdFromEntity(veh)
+                local res = lib.callback.await('blue_k9:server:handlerVehicleK9', false, GetPlayerServerId(idx), netId, 'enter')
+                if not res or not res.ok then
+                    ClientBridge.notify(K9Scent.reasonMessage(res and res.reason), 'error')
+                end
+            end,
+        },
+        {
+            name = 'blue_k9:take_k9_out_veh',
+            label = 'Take K9 Out of Cruiser',
+            icon = 'fas fa-right-from-bracket',
+            distance = 3.5,
+            canInteract = function(entity)
+                if not isHumanHandlerTargetingK9(entity) or Config.Handler.AllowVehicleAssist == false then
+                    return false
+                end
+                return IsPedInAnyVehicle(entity, false)
+            end,
+            onSelect = function(data)
+                if not data or not data.entity then return end
+                local idx = NetworkGetPlayerIndexFromPed(data.entity)
+                if idx == -1 then return end
+                local res = lib.callback.await('blue_k9:server:handlerVehicleK9', false, GetPlayerServerId(idx), 0, 'exit')
+                if not res or not res.ok then
+                    ClientBridge.notify(K9Scent.reasonMessage(res and res.reason), 'error')
+                end
+            end,
+        },
+        {
+            name = 'blue_k9:certify_k9',
+            label = 'Supervisor: Certify K9',
+            icon = 'fas fa-certificate',
+            distance = 3.5,
+            canInteract = function(entity)
+                return cachedIsSupervisor and ClientBridge.isK9Ped(entity)
+            end,
+            onSelect = function(data)
+                if not data or not data.entity then return end
+                local idx = NetworkGetPlayerIndexFromPed(data.entity)
+                if idx == -1 then return end
+                local targetSrc = GetPlayerServerId(idx)
+                local overview = lib.callback.await('blue_k9:server:supervisorOverview', false)
+                if not overview or not overview.ok then
+                    ClientBridge.notify('You do not have supervisor permission to certify K9s.', 'error')
+                    return
+                end
+                for i = 1, #(overview.online or {}) do
+                    local p = overview.online[i]
+                    if p.src == targetSrc then
+                        editOfficerCertification(p)
+                        return
+                    end
+                end
+                openSupervisorMenu()
+            end,
+        },
+    }
+
+    exports.ox_target:addGlobalPlayer(playerOpts)
 
     exports.ox_target:addGlobalVehicle({
+        {
+            name = 'blue_k9:k9_vehicle_hop',
+            label = 'K9: Hop In / Out of Vehicle',
+            icon = 'fas fa-dog',
+            distance = 3.0,
+            canInteract = function()
+                return ClientBridge.isK9Ped(PlayerPedId())
+            end,
+            onSelect = function(data)
+                K9Ped.toggleVehicle(data and data.entity or nil)
+            end,
+        },
         {
             name = 'blue_k9:lock_vehicle_scent',
             label = 'K9: Sniff Driver Scent',

@@ -8,11 +8,10 @@
 --   ox_inventory/web/images/
 --
 -- Notes:
---   1. Fake K9 Training Pouches let officers run live detection exercises
---      without carrying real street drugs, cash, or explosives.
---   2. Firearms training does NOT need a fake gun item — officers can toggle
---      Training Decoy mode (/k9decoy or in /k9) so K9s can smell their real
---      duty weapons & ammo during live exercises.
+--   1. Physical K9 Training Pouches let handlers hide scents on the ground,
+--      in vehicle trunks, or in their own pockets without carrying real drugs.
+--   2. K9 Scent Rag (`k9_scent_rag`) lets a handler drop a scent cloth and
+--      walk/run away to lay a directional tracking trail for their K9 to follow.
 --   3. Scent-masking counterplay items are optional; omit any item name your
 --      server already defines in ox_inventory/data/items.lua.
 -- =============================================================================
@@ -72,6 +71,19 @@ return {
         client = {
             image = 'k9_training_explosives.webp',
             export = 'blue_k9.placeTrainingAid',
+        },
+    },
+
+    ['k9_scent_rag'] = {
+        label = 'K9 Scent Rag',
+        weight = 80,
+        stack = true,
+        close = true,
+        consume = 0,
+        description = 'Scented cotton training cloth. Use to drop the rag and walk a human scent trail for a K9 to track.',
+        client = {
+            image = 'k9_scent_rag.webp',
+            export = 'blue_k9.useScentRag',
         },
     },
 

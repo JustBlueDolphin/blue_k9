@@ -839,3 +839,25 @@ function BlueK9Logic.computeCooldown(elapsedSeconds, durationSeconds, cooldownSe
     local frac = clamp((tonumber(elapsedSeconds) or 0.0) / dur, 0.15, 1.0)
     return math.ceil(cd * frac)
 end
+
+---Convert a 2D world direction vector (dx, dy) into a GTA V Z-heading in [0, 360).
+---Matches GetEntityHeading / StartParticleFxLoopedAtCoord rotZ for effects emitting along local +Y:
+---  North (0, 1) -> 0°, West (-1, 0) -> 90°, South (0, -1) -> 180°, East (1, 0) -> 270°.
+---@param dx number
+---@param dy number
+---@return number
+function BlueK9Logic.headingFromVector(dx, dy)
+    local x = tonumber(dx) or 0.0
+    local y = tonumber(dy) or 0.0
+    if x == 0.0 and y == 0.0 then
+        return 0.0
+    end
+    local deg = math.deg(math.atan(-x, y))
+    if deg < 0.0 then
+        deg = deg + 360.0
+    end
+    if deg >= 360.0 then
+        deg = 0.0
+    end
+    return deg
+end

@@ -47,23 +47,11 @@ Config.Access = {
 -- =============================================================================
 -- Commands & Keybinds
 -- =============================================================================
+-- RP-first design: K9 gameplay uses keybinds, physical inventory items, and ox_target
+-- instead of chat commands. Only supervisor/admin certification keeps a command.
 Config.Commands = {
-    -- Main K9 menu (Scent Mode, skill focus, tracking, optional K9 ped & actions).
-    Menu = 'k9',
-    -- Toggle Scent Mode directly.
-    ScentMode = 'k9scent',
-    -- Supervisor / admin K9 skill certification menu.
+    -- Supervisor / admin K9 skill certification menu (also available via ox_target on a K9).
     Certify = 'k9cert',
-    -- Quick toggle for K9 ped form (only registered when Config.K9Ped.Enabled = true).
-    Ped = 'k9ped',
-    -- Lock onto the nearest suspect or ground scent trail (requires Tracking skill).
-    Track = 'k9track',
-    -- Clear active tracking lock.
-    ClearTrack = 'k9untrack',
-    -- Lunge / leg-latch apprehension on a fleeing suspect (requires Apprehension skill).
-    Bite = 'k9bite',
-    -- Toggle Training Decoy status for an LEO so K9s can smell their real gear / fake drugs during training.
-    Decoy = 'k9decoy',
 }
 
 Config.Keybinds = {
@@ -72,6 +60,7 @@ Config.Keybinds = {
     Menu = 'F6',
     BarkAlert = '',
     Apprehension = '',
+    Track = '',
 }
 
 -- =============================================================================
@@ -119,28 +108,27 @@ Config.Progression = {
         [4] = { label = 'Master',  xpRequired = 500, thresholdMult = 0.65, rangeBonus = 6.0 },
     },
 
-    -- Training Drills (run from /k9 -> K9 Skills & Training)
+    -- Physical Training Drills (performed via ox_target on placed training pouches / scent rags)
     Training = {
-        -- Number of scent drills required to initially learn an untrained skill (unlocks Lv.1 Novice).
-        -- Example: 3 drills at 35 XP each (or 100 XP total) to unlock.
+        -- XP needed from physical training-aid sniffing to initially unlock Lv.1 Novice (when Mode = 'learn' or 'both').
         UnlockXpRequired = 60,
         XpPerDrill = 25,
 
-        -- Allow continuing training drills on already-learned skills up to this level (0 = drills only unlock Lv.1,
-        -- higher levels must be earned in the field; set to 4 to allow drilling all the way to Master).
+        -- Allow continuing physical training-aid drills on already-learned skills up to this level (0 = only unlocks Lv.1;
+        -- higher levels are earned in the field or certified by a supervisor).
         MaxDrillLevel = 2,
 
-        -- Cooldown (seconds) between training drills.
+        -- Cooldown (seconds) between physical training-aid imprinting drills.
         DrillCooldownSeconds = 12,
 
-        -- Duration (ms) of the sniffing/training progress bar.
+        -- Duration (ms) of the sniffing/imprinting progress bar over a placed training aid.
         DrillDurationMs = 5000,
 
-        -- Require passing an ox_lib skillCheck during training drills.
+        -- Require passing an ox_lib skillCheck during physical training-aid drills.
         UseSkillCheck = true,
         SkillCheckDifficulty = { 'easy', 'easy', 'medium' },
 
-        -- Require being on a K9 dog ped to run scent training drills.
+        -- Require being on a K9 dog ped to run physical scent training drills.
         RequireK9Ped = true,
 
         -- Optional designated kennel / training zones. Leave empty ({}) to allow training anywhere.
@@ -225,9 +213,6 @@ Config.ScentMode = {
     -- Require unobstructed line-of-sight to see scent smoke (false recommended — dogs smell through doors & walls).
     RequireLineOfSight = false,
 
-    -- Play a brief sniffing animation when entering Scent Mode (when on a K9 ped).
-    PlayStartAnim = true,
-
     -- Show a clean ox_lib HUD bar while Scent Mode is active (displays remaining time, skills, and active track).
     ShowHud = true,
 
@@ -246,9 +231,9 @@ Config.ScentMode = {
 -- Smoke Visuals (Client-Local PTFX — Only Visible to the K9 in Scent Mode)
 -- =============================================================================
 Config.Vfx = {
-    -- Default colorable smoke particle effect. 'core' / 'exp_grd_bzgas_smoke' tints cleanly via RGB.
-    DefaultPtfxAsset = 'core',
-    DefaultPtfxName = 'exp_grd_bzgas_smoke',
+    -- Custom RGB-tintable upward scent smoke PTFX streamed by blue_k9 (Gen8 in stream/ & Gen9 in stream_enhanced/).
+    DefaultPtfxAsset = 'blue_k9_scent',
+    DefaultPtfxName = 'k9_scent_smoke',
 
     -- Maximum simultaneous smoke emitters active on this client (protects GTA's PTFX pool).
     MaxActiveParticles = 40,
@@ -289,13 +274,14 @@ Config.ScentCategories = {
         icon = 'fas fa-cannabis',
         colorScheme = 'green',
         enabled = true,
-        color = { 46, 224, 82 }, -- Vivid green
+        color = { 28, 235, 65 }, -- Vivid emerald green
+        ptfx = { asset = 'blue_k9_scent', name = 'k9_scent_weed' },
         threshold = 3.0,         -- 1–2 bags = no smoke; 3+ bags = faint green wisp
         maxAmount = 15.0,        -- 15+ score = full green smoke plume
-        minScale = 0.16,
-        maxScale = 0.58,
-        minAlpha = 0.30,
-        maxAlpha = 0.82,
+        minScale = 0.35,
+        maxScale = 1.05,
+        minAlpha = 0.42,
+        maxAlpha = 0.95,
         -- Exact item names -> weight per item
         items = {
             joint = 0.6,
@@ -333,13 +319,14 @@ Config.ScentCategories = {
         icon = 'fas fa-pills',
         colorScheme = 'violet',
         enabled = true,
-        color = { 196, 92, 255 }, -- Violet / purple
+        color = { 205, 45, 255 }, -- Vivid neon purple / violet
+        ptfx = { asset = 'blue_k9_scent', name = 'k9_scent_narcotics' },
         threshold = 2.0,
         maxAmount = 14.0,
-        minScale = 0.16,
-        maxScale = 0.58,
-        minAlpha = 0.32,
-        maxAlpha = 0.85,
+        minScale = 0.35,
+        maxScale = 1.05,
+        minAlpha = 0.45,
+        maxAlpha = 0.95,
         items = {
             cokebaggy = 1.2,
             coke = 1.2,
@@ -369,13 +356,14 @@ Config.ScentCategories = {
         icon = 'fas fa-gun',
         colorScheme = 'red',
         enabled = true,
-        color = { 239, 68, 68 }, -- Crimson red
+        color = { 250, 35, 35 }, -- Bright crimson red
+        ptfx = { asset = 'blue_k9_scent', name = 'k9_scent_firearms' },
         threshold = 3.0,         -- A handful of loose rounds won't trigger; a gun or large ammo stash will
         maxAmount = 16.0,
-        minScale = 0.18,
-        maxScale = 0.60,
-        minAlpha = 0.32,
-        maxAlpha = 0.85,
+        minScale = 0.35,
+        maxScale = 1.05,
+        minAlpha = 0.45,
+        maxAlpha = 0.95,
         items = {
             gunpowder = 2.0,
         },
@@ -428,13 +416,14 @@ Config.ScentCategories = {
         icon = 'fas fa-money-bill-wave',
         colorScheme = 'yellow',
         enabled = true,
-        color = { 245, 198, 48 }, -- Gold / amber
+        color = { 255, 205, 25 }, -- Bright gold / yellow
+        ptfx = { asset = 'blue_k9_scent', name = 'k9_scent_money' },
         threshold = 2500.0,       -- Small pocket change = none; $2,500+ dirty/bulk cash = faint gold smoke
         maxAmount = 25000.0,      -- $25,000+ = thick golden plume
-        minScale = 0.16,
-        maxScale = 0.56,
-        minAlpha = 0.30,
-        maxAlpha = 0.82,
+        minScale = 0.35,
+        maxScale = 1.00,
+        minAlpha = 0.42,
+        maxAlpha = 0.92,
         items = {
             black_money = 1.0,
             dirty_money = 1.0,
@@ -472,13 +461,14 @@ Config.ScentCategories = {
         icon = 'fas fa-bomb',
         colorScheme = 'orange',
         enabled = true,
-        color = { 255, 118, 32 }, -- Bright orange
+        color = { 255, 105, 15 }, -- Vivid safety orange
+        ptfx = { asset = 'blue_k9_scent', name = 'k9_scent_explosives' },
         threshold = 1.0,
         maxAmount = 6.0,
-        minScale = 0.20,
-        maxScale = 0.64,
-        minAlpha = 0.36,
-        maxAlpha = 0.88,
+        minScale = 0.40,
+        maxScale = 1.15,
+        minAlpha = 0.48,
+        maxAlpha = 0.98,
         items = {
             thermite = 2.0,
             c4 = 3.0,
@@ -505,11 +495,12 @@ Config.ScentCategories = {
         colorScheme = 'cyan',
         enabled = true,
         isTracking = true,
-        color = { 56, 189, 248 }, -- Sky blue / cyan
-        minScale = 0.12,
-        maxScale = 0.34,
-        minAlpha = 0.24,
-        maxAlpha = 0.78,
+        color = { 30, 205, 255 }, -- Bright electric cyan
+        ptfx = { asset = 'blue_k9_scent', name = 'k9_scent_tracking' },
+        minScale = 0.25,
+        maxScale = 0.62,
+        minAlpha = 0.32,
+        maxAlpha = 0.88,
     },
 
     -- Special trainable discipline for K9 Apprehension / Leg-Latch (see Config.Apprehension below).
@@ -572,21 +563,16 @@ Config.Masking = {
 }
 
 -- =============================================================================
--- Live Training Decoy & Fake Training Drugs (Plus Real Officer Firearms)
+-- Handler & Training Aids (Physical Items — No Commands Needed)
 -- =============================================================================
 Config.TrainingDecoy = {
     Enabled = true,
 
-    -- Allows an authorized LEO to toggle Training Decoy mode (/k9decoy or in /k9) so K9s can
-    -- smell their real duty firearms & fake training items during live kennel/field exercises
-    -- even while Config.ScentMode.IgnoreLeoPlayers = true.
-    AllowLeoDecoyToggle = true,
-
-    -- Even without toggling Decoy mode, if an officer carries any DummyItems below,
-    -- K9s will smell those fake training pouches on them (without smelling their duty gun).
+    -- If an on-duty LEO carries any DummyItems below in their pockets or bag,
+    -- K9s automatically smell those training pouches (without smelling the officer's duty weapon).
     AlwaysSmellDummyItemsOnLeo = true,
 
-    -- Fake training drug/contraband items (see install/ox_inventory_items.lua for ready-to-paste ox_inventory entries).
+    -- Fake training drug/contraband items (see install/ox_inventory_items.lua for ox_inventory entries).
     DummyItems = {
         k9_training_weed = true,
         k9_training_narcotics = true,
@@ -595,17 +581,45 @@ Config.TrainingDecoy = {
     },
 }
 
--- Use these ox_inventory items to set a physical training aid on the ground.
+-- Use these ox_inventory items to set physical training aids on the ground (picked up & sniffed via ox_target).
 Config.TrainingProps = {
     Enabled = true,
     MaxPlaced = 128,
-    PickupCommand = 'k9pickup',
     Models = {
         k9_training_weed = 'blue_k9_weed',
         k9_training_narcotics = 'blue_k9_narcotics',
         k9_training_money = 'blue_k9_money',
         k9_training_explosives = 'blue_k9_explosives',
     },
+    -- Maps each physical training aid item to the scent category a K9 can imprint/train by sniffing it.
+    ItemCategories = {
+        k9_training_weed = 'weed',
+        k9_training_narcotics = 'hard_drugs',
+        k9_training_money = 'money',
+        k9_training_explosives = 'explosives',
+    },
+    -- Physical K9 Scent Rag item: handler uses it from inventory to drop a scent cloth on the ground
+    -- and walk/run away to lay a directional tracking trail; K9 sniffs the rag via ox_target to lock on!
+    ScentRag = {
+        Enabled = true,
+        Item = 'k9_scent_rag',
+        Model = 'prop_rag_01',
+        MaxRecordSeconds = 40,
+        IdleStopSeconds = 6,
+    },
+}
+
+-- =============================================================================
+-- Handler <-> K9 RP Interactions (via ox_target)
+-- =============================================================================
+Config.Handler = {
+    Enabled = true,
+    -- Petting / praising a K9 shaves a few seconds off Scent Mode cooldown (morale boost!).
+    PraiseCooldownReductionSeconds = 8,
+    -- Per-K9 cooldown (seconds) between praise boosts.
+    PraiseCooldownSeconds = 30,
+    -- Allow an on-duty LEO handler to put a nearby K9 player into or take them out of a vehicle via ox_target.
+    AllowVehicleAssist = true,
 }
 
 -- =============================================================================
@@ -727,79 +741,49 @@ Config.Tracking = {
     MaxVisibleBreadcrumbs = 22,
 
     -- PTFX for ground trail breadcrumbs (defaults to Config.Vfx.DefaultPtfx* if nil).
-    PtfxAsset = 'core',
-    PtfxName = 'exp_grd_bzgas_smoke',
+    PtfxAsset = 'blue_k9_scent',
+    PtfxName = 'k9_scent_tracking',
 
-    -- Add ox_target options on players/vehicles for locking onto scent (when ox_target is running).
+    -- Add ox_target options on players, vehicles, and scent rags for locking onto scent.
     UseOxTarget = true,
+
+    -- Optional Crime Scene Dispatch Integration (works with zero dispatch scripts installed).
+    -- Set Enabled = false to disable completely, or set Dispatch = 'none' to only use exports/ExtraEvents.
+    CrimeScenes = {
+        Enabled = true,
+        -- 'auto' (hooks whichever supported dispatch resource is started), 'none' (export/ExtraEvents only),
+        -- or a specific name: 'blue_dispatch', 'ps-dispatch', 'cd_dispatch', 'rcore_dispatch'.
+        Dispatch = 'auto',
+        -- Radius (meters) around the dispatch coordinates to capture suspects at the moment of the alert.
+        CaptureRadius = 22.0,
+        -- How long (seconds) the crime scene scent anchor & fleeing suspect trails remain trackable.
+        LifetimeSeconds = 300,
+        -- Radius (meters) within which a K9 on scene can sniff and lock onto the crime scene's suspect trail(s).
+        SniffRadius = 14.0,
+        -- Optional extra custom server event names from other dispatch/robbery scripts.
+        ExtraEvents = {},
+    },
 }
 
 -- =============================================================================
--- Optional Built-in K9 Ped & Dog Actions
--- Set Enabled = false if you already use another script to turn players into K9s.
+-- Dedicated K9 Ped Recognition, Stamina & Dog Actions
+-- Dedicated K9 characters have their approved ped set via illenium-appearance / staff;
+-- blue_k9 recognizes any AllowedModels ped and provides animations, stamina, and vehicle entry.
 -- =============================================================================
 Config.K9Ped = {
-    Enabled = true,
-
-    -- Ped models recognized as K9 dogs (used by Config.ScentMode.RequireK9Ped even if K9Ped.Enabled = false).
+    -- Ped models recognized as K9 dogs (used for Scent Mode, actions, stamina, and vehicle entry).
     AllowedModels = {
         a_c_shepherd = true,
         a_c_rottweiler = true,
         a_c_husky = true,
         a_c_retriever = true,
-        onx_k9dobermann = true, -- Optional ONX K9 Dobermann addon ped (auto-hidden in menu if not streamed)
+        onx_k9dobermann = true,
         a_c_poodle = false,
         a_c_pug = false,
         a_c_westy = false,
     },
 
-    -- Selectable K9 breeds offered in the /k9 menu when K9Ped.Enabled = true.
-    Breeds = {
-        {
-            id = 'shepherd',
-            label = 'German Shepherd (Police K9)',
-            model = 'a_c_shepherd',
-            -- Optional ped component overrides: { componentId, drawableId, textureId }
-            components = {
-                { 0, 0, 0 },
-                { 3, 0, 0 },
-            },
-        },
-        {
-            id = 'rottweiler',
-            label = 'Rottweiler (Police K9)',
-            model = 'a_c_rottweiler',
-            components = {
-                { 0, 0, 0 },
-                { 3, 0, 0 },
-            },
-        },
-        {
-            id = 'husky',
-            label = 'Husky (Police K9)',
-            model = 'a_c_husky',
-            components = {
-                { 0, 0, 0 },
-            },
-        },
-        {
-            id = 'retriever',
-            label = 'Golden Retriever (Detection K9)',
-            model = 'a_c_retriever',
-            components = {
-                { 0, 0, 0 },
-            },
-        },
-        {
-            id = 'dobermann',
-            label = 'Dobermann (ONX Police K9)',
-            model = 'onx_k9dobermann',
-            optional = true, -- Only listed in /k9 when the model is streamed on the server
-        },
-    },
-
-    -- Base health / stamina perks for K9 form (optional).
-    MaxHealth = 200,
+    -- Infinite stamina perk while playing as a K9 dog ped.
     InfiniteStamina = true,
 
     -- Animations for K9 actions (works on large GTA dog skeletons: shepherd, rottweiler, husky, retriever).

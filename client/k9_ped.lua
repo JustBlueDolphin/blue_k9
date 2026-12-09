@@ -1,46 +1,12 @@
--- Optional built-in K9 ped toggle & dog actions (sniff, bark/alert, sit, lay down, vehicle entry).
--- Completely dormant if Config.K9Ped.Enabled == false.
+-- Dedicated K9 dog actions (sniff, bark/alert, sit, lay down, cruiser entry/exit) and stamina.
+-- Dedicated K9 characters have their approved dog ped set via illenium-appearance / staff.
 
 K9Ped = {}
 
-local activeK9Form = false
-local savedSnapshot = nil
-local currentBreedId = nil
 local loopingAction = nil
 
-local function isBreedAvailable(breed)
-    if type(breed) ~= 'table' or type(breed.model) ~= 'string' or breed.model == '' then
-        return false
-    end
-    if breed.optional and not IsModelInCdimage(joaat(breed.model)) then
-        return false
-    end
-    return true
-end
-
-local function findBreed(breedId)
-    local breeds = Config.K9Ped.Breeds or {}
-    if breedId then
-        for i = 1, #breeds do
-            if breeds[i].id == breedId and isBreedAvailable(breeds[i]) then
-                return breeds[i]
-            end
-        end
-    end
-    for i = 1, #breeds do
-        if isBreedAvailable(breeds[i]) then
-            return breeds[i]
-        end
-    end
-    return breeds[1]
-end
-
-function K9Ped.isInForm()
-    return activeK9Form
-end
-
-function K9Ped.getCurrentBreed()
-    return currentBreedId
+function K9Ped.isK9()
+    return ClientBridge.isK9Ped(PlayerPedId())
 end
 
 function K9Ped.stopAction()
@@ -58,7 +24,7 @@ function K9Ped.playAction(actionName, silent)
     local ped = PlayerPedId()
     if not ClientBridge.isK9Ped(ped) then
         if not silent then
-            ClientBridge.notify('You must be in K9 form to do that.', 'error')
+            ClientBridge.notify('You must be on a K9 ped to do that.', 'error')
         end
         return
     end
@@ -82,112 +48,19 @@ function K9Ped.playAction(actionName, silent)
     end
 end
 
----Swap into a K9 dog ped (preserving human appearance snapshot).
----@param breedId string?
----@return boolean
-function K9Ped.enter(breedId)
-    if not Config.K9Ped.Enabled then
-        ClientBridge.notify('Built-in K9 ped swapping is disabled in config.', 'error')
-        return false
-    end
-
-    local breed = findBreed(breedId or currentBreedId)
-    if not breed or not breed.model then
-        ClientBridge.notify('No K9 breed is configured.', 'error')
-        return false
-    end
-
-    if not activeK9Form and not ClientBridge.isK9Ped(PlayerPedId()) then
-        savedSnapshot = ClientBridge.snapshotAppearance()
-    end
-
-    local modelHash = joaat(breed.model)
-    if not lib.requestModel(modelHash, 5000) then
-        ClientBridge.notify(('Failed to load K9 model: %s'):format(breed.model), 'error')
-        return false
-    end
-
-    SetPlayerModel(PlayerId(), modelHash)
-    SetModelAsNoLongerNeeded(modelHash)
-
-    local ped = PlayerPedId()
-    SetPedDefaultComponentVariation(ped)
-    if type(breed.components) == 'table' then
-        for i = 1, #breed.components do
-            local c = breed.components[i]
-            if type(c) == 'table' then
-                SetPedComponentVariation(ped, c[1] or 0, c[2] or 0, c[3] or 0, 0)
-            end
-        end
-    end
-
-    local maxHealth = tonumber(Config.K9Ped.MaxHealth) or 200
-    SetEntityMaxHealth(ped, maxHealth)
-    SetEntityHealth(ped, maxHealth)
-
-    activeK9Form = true
-    currentBreedId = breed.id
-    loopingAction = nil
-
-    lib.callback('blue_k9:server:setBreed', false, function() end, breed.id)
-    ClientBridge.notify(('Switched to %s.'):format(breed.label), 'success')
-    return true
-end
-
----Restore the player's human character appearance.
-function K9Ped.exit()
-    if not activeK9Form then return end
-
-    if K9Scent and K9Scent.isActive and K9Scent.isActive() then
-        K9Scent.toggle(false)
-    end
-
-    loopingAction = nil
-    activeK9Form = false
-
-    if savedSnapshot then
-        ClientBridge.restoreAppearance(savedSnapshot)
-        savedSnapshot = nil
-    end
-
-    ClientBridge.notify('Returned to human form.', 'inform')
-end
-
----Toggle K9 ped form on or off (verifying K9 authorization on server first).
----@param breedId string?
-function K9Ped.toggle(breedId)
-    if not Config.K9Ped.Enabled then return end
-    if activeK9Form and (not breedId or breedId == currentBreedId) then
-        K9Ped.exit()
-        return
-    end
-
-    local state = lib.callback.await('blue_k9:server:getState', false)
-    if not state or not state.authorized then
-        ClientBridge.notify('You are not authorized to operate as a police K9.', 'error')
-        return
-    end
-
-    K9Ped.enter(breedId or state.breed)
-end
-
----Put the K9 ped into the rear seat of the nearest vehicle, or exit if already inside one.
-function K9Ped.toggleVehicle()
+---Seat the K9 ped into the rear seat of `veh` (or nearest vehicle within 5m).
+---@param targetVeh number?
+function K9Ped.enterVehicle(targetVeh)
     local ped = PlayerPedId()
     if not ClientBridge.isK9Ped(ped) then
-        ClientBridge.notify('You must be in K9 form to use K9 vehicle entry.', 'error')
+        ClientBridge.notify('You must be on a K9 ped to use K9 vehicle entry.', 'error')
         return
     end
 
-    if IsPedInAnyVehicle(ped, false) then
-        local veh = GetVehiclePedIsIn(ped, false)
-        ClearPedTasks(ped)
-        TaskLeaveVehicle(ped, veh, 0)
-        return
+    local veh = targetVeh
+    if not veh or veh == 0 or not DoesEntityExist(veh) then
+        veh = lib.getClosestVehicle(GetEntityCoords(ped), 5.0, false)
     end
-
-    local coords = GetEntityCoords(ped)
-    local veh = lib.getClosestVehicle(coords, 5.0, false)
     if not veh or veh == 0 or not DoesEntityExist(veh) then
         ClientBridge.notify('No vehicle nearby.', 'error')
         return
@@ -214,22 +87,41 @@ function K9Ped.toggleVehicle()
     K9Ped.playAction('carSit', true)
 end
 
--- Maintain infinite stamina while in built-in K9 form if enabled
+---Exit the vehicle the K9 ped is currently riding in.
+function K9Ped.exitVehicle()
+    local ped = PlayerPedId()
+    if not IsPedInAnyVehicle(ped, false) then return end
+    local veh = GetVehiclePedIsIn(ped, false)
+    loopingAction = nil
+    ClearPedTasks(ped)
+    TaskLeaveVehicle(ped, veh, 0)
+end
+
+---Toggle K9 vehicle entry / exit for `targetVeh` (or nearest vehicle).
+---@param targetVeh number?
+function K9Ped.toggleVehicle(targetVeh)
+    local ped = PlayerPedId()
+    if not ClientBridge.isK9Ped(ped) then
+        ClientBridge.notify('You must be on a K9 ped to use K9 vehicle entry.', 'error')
+        return
+    end
+
+    if IsPedInAnyVehicle(ped, false) then
+        K9Ped.exitVehicle()
+        return
+    end
+
+    K9Ped.enterVehicle(targetVeh)
+end
+
+-- Maintain infinite stamina while playing on a K9 ped if enabled
 CreateThread(function()
     while true do
-        if activeK9Form and Config.K9Ped.Enabled and Config.K9Ped.InfiniteStamina then
+        if Config.K9Ped.InfiniteStamina and ClientBridge.isK9Ped(PlayerPedId()) then
             RestorePlayerStamina(PlayerId(), 100.0)
             Wait(1000)
         else
             Wait(2500)
         end
-    end
-end)
-
-AddEventHandler('onResourceStop', function(res)
-    if res == GetCurrentResourceName() and activeK9Form and savedSnapshot then
-        ClientBridge.restoreAppearance(savedSnapshot)
-        savedSnapshot = nil
-        activeK9Form = false
     end
 end)

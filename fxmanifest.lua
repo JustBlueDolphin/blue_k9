@@ -5,7 +5,7 @@ lua54 'yes'
 name 'blue_k9'
 author 'JustBlueDolphin'
 description 'Player police K9 scent vision, skill-based colored smoke detection (players, vehicles, drops), human scent tracking, and optional K9 ped actions'
-version '1.1.4'
+version '1.1.5'
 
 files { 'stream/blue_k9_props.ytyp' }
 data_file 'DLC_ITYP_REQUEST' 'stream/blue_k9_props.ytyp'

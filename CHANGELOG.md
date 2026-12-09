@@ -2,6 +2,30 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.5 (2026-12-09)
+
+- Built a custom multi-effect **`blue_k9_scent.ypt`** particle pack in **Cfx.re Catalyst** for both **GTA V Legacy (Gen8)** (`stream/blue_k9_scent.ypt`) and **GTA V Enhanced (Gen9)** (`stream_enhanced/blue_k9_scent.ypt`), replacing GTA V's non-tintable `exp_grd_bzgas_smoke`.
+- Added **6 distinct, RGB-tintable (`RGBCanTint = 1`) 2-layer particle styles** with 4 embedded procedural DXT5 textures (`k9_tex_cloud`, `k9_tex_wisp`, `k9_tex_spark`, `k9_tex_ring`) so every scent category has both a unique vivid color and a unique silhouette/motion:
+  - `k9_scent_weed` (Emerald Green): Lush billowing herbal smoke + curling incense core.
+  - `k9_scent_narcotics` (Neon Purple): Sharp rising chemical vapor + additive crystalline micro-sparkles.
+  - `k9_scent_firearms` (Crimson Red): Tight rising gunsmoke + hot drifting gunpowder embers.
+  - `k9_scent_money` (Gold): Low hovering mist + slow-drifting golden glints.
+  - `k9_scent_explosives` (Orange): Fast turbulent cordite plume + energetic shooting crackle sparks.
+  - `k9_scent_tracking` (Cyan): Directional sideways scent stream + velocity-aligned glowing air streaks oriented along the exact direction the tracked suspect was heading.
+  - `k9_scent_smoke`: Default tintable fallback for custom server-added categories.
+- Added travel-heading calculation (`BlueK9Logic.headingFromVector`) to `server/tracking.lua` and rotational alignment in `client/vfx.lua` so each tracking breadcrumb streams sideways toward the next point in the suspect's path.
+- **RP-first K9 + Handler overhaul (dedicated K9 character & minimal commands):**
+  - Removed built-in ped-swapping & breed selector UI (`client/k9_ped.lua`) for dedicated K9 characters whose approved ped is set via `illenium-appearance` / staff; dog actions, stamina, and cruiser hop-in/out now work natively on any `AllowedModels` K9 ped.
+  - Removed player chat commands (`/k9`, `/k9scent`, `/k9ped`, `/k9decoy`, `/k9pickup`, `/k9track`, `/k9untrack`, `/k9bite`, `/k9testtrail`) — everything runs through keybinds (`G`, `F6`, optional Bark/Track/Apprehend binds), physical inventory items, and `ox_target`, keeping only `/k9cert` for supervisors/admins (plus supervisor `ox_target` on K9 players).
+  - Added physical **`k9_scent_rag`** item + transparent `256x256` WebP icon (`install/images/k9_scent_rag.webp`) using base-game `prop_rag_01`: handlers drop the scent cloth and walk/run away to lay a directional tracking trail; K9s sniff the rag via `ox_target` to lock on and follow it.
+  - Replaced thin-air menu drills with physical `ox_target` scent imprinting directly over placed training pouches and scent rags.
+  - Added Handler ↔ K9 `ox_target` interactions: **Pet / Praise K9** (with Scent Mode cooldown recovery boost), **Put K9 in / Take K9 out of Cruiser**, **Supervisor: Certify K9**, and **K9: Hop In / Out of Vehicle**.
+  - Added **Optional Dispatch Crime Scene Scent Hooks** (`Config.Tracking.CrimeScenes`, zero-dependency): auto-detects started dispatch resources (`blue_dispatch`, `ps-dispatch`, `cd_dispatch`, `rcore_dispatch`) plus `exports.blue_k9:RegisterCrimeScene` and `ExtraEvents` to capture suspects present at a crime scene for 5 minutes so arriving K9s can sniff the scene and track where the fleeing suspect(s) ran.
+- Removed the sniff animation played when entering Scent Mode so K9 players can activate Scent Mode seamlessly without interrupting movement.
+- Ensured float arithmetic on `SetParticleFxLoopedColour` and `SetParticleFxLoopedAlpha` in `client/vfx.lua`.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.4 (2026-12-08)
 
 - Added **GTA V Enhanced (Gen9)** versions of all four placeable K9 training props and archetype definitions (`blue_k9_weed.ydr`, `blue_k9_narcotics.ydr`, `blue_k9_money.ydr`, `blue_k9_explosives.ydr`, `blue_k9_props.ytyp`) under `stream_enhanced/`, converted cleanly in strict mode (`--fail-on-error`) using Cfx.re's Alchemist so a single `blue_k9` resource works seamlessly on both Legacy (Gen8) and Enhanced (Gen9) clients.
