@@ -241,6 +241,10 @@ function BlueK9Logic.getSkillProgress(entry, progressionCfg)
             progressPct = pct,
             thresholdMult = 1.0,
             rangeBonus = 0.0,
+            scaleMult = 1.0,
+            alphaMult = 1.0,
+            durationBonus = 0,
+            trailLifetimeMult = 1.0,
         }
     end
 
@@ -258,6 +262,10 @@ function BlueK9Logic.getSkillProgress(entry, progressionCfg)
             progressPct = 100,
             thresholdMult = 1.0,
             rangeBonus = 0.0,
+            scaleMult = 1.0,
+            alphaMult = 1.0,
+            durationBonus = 0,
+            trailLifetimeMult = 1.0,
         }
     end
 
@@ -288,6 +296,10 @@ function BlueK9Logic.getSkillProgress(entry, progressionCfg)
         progressPct = pct,
         thresholdMult = tonumber(curDef.thresholdMult) or 1.0,
         rangeBonus = tonumber(curDef.rangeBonus) or 0.0,
+        scaleMult = tonumber(curDef.scaleMult) or 1.0,
+        alphaMult = tonumber(curDef.alphaMult) or 1.0,
+        durationBonus = tonumber(curDef.durationBonus) or 0,
+        trailLifetimeMult = tonumber(curDef.trailLifetimeMult) or 1.0,
     }
 end
 
@@ -768,16 +780,53 @@ function BlueK9Logic.mergeHits(hitLists, maxCategories)
     return merged
 end
 
----Compute particle scale and alpha from a scent intensity (0..1), distance factor (0..1), and ramp factor (0..1).
+---Compute effective Scent Mode duration (seconds) adjusted by the K9's highest active skill rank.
+---@param baseDuration number
+---@param skills string[]
+---@param skillData table?
+---@param progressionCfg table?
+---@return number
+function BlueK9Logic.computeScentDuration(baseDuration, skills, skillData, progressionCfg)
+    local base = tonumber(baseDuration) or 0
+    if base <= 0 then return 0 end
+    if type(progressionCfg) ~= 'table' or progressionCfg.Enabled == false then
+        return base
+    end
+    if type(skills) ~= 'table' or #skills == 0 or type(skillData) ~= 'table' then
+        return base
+    end
+
+    local bestBonus = nil
+    for i = 1, #skills do
+        local id = skills[i]
+        local prog = BlueK9Logic.getSkillProgress(skillData[id], progressionCfg)
+        if prog.unlocked then
+            local b = tonumber(prog.durationBonus) or 0
+            if bestBonus == nil or b > bestBonus then
+                bestBonus = b
+            end
+        end
+    end
+
+    if bestBonus == nil then return base end
+    return math.max(10, math.floor(base + bestBonus + 0.5))
+end
+
+---Compute particle scale and alpha from a scent intensity (0..1), distance factor (0..1), ramp factor (0..1),
+---and optional skill-rank scale & visibility multipliers.
 ---@param intensity number
 ---@param category table
 ---@param distanceFactor number? 1.0 when close, fading toward 0.0 at max range
 ---@param rampFactor number? 0.0..1.0 during Scent Mode ramp-up
+---@param scaleMult number? Rank-based size multiplier (< 1.0 Novice, > 1.0 Master)
+---@param alphaMult number? Rank-based opacity multiplier (< 1.0 fainter Novice, > 1.0 vivid Master)
 ---@return number scale, number alpha
-function BlueK9Logic.computeVfxParams(intensity, category, distanceFactor, rampFactor)
+function BlueK9Logic.computeVfxParams(intensity, category, distanceFactor, rampFactor, scaleMult, alphaMult)
     local t = clamp(tonumber(intensity) or 0.0, 0.0, 1.0)
     local distF = clamp(tonumber(distanceFactor) or 1.0, 0.0, 1.0)
     local rampF = clamp(tonumber(rampFactor) or 1.0, 0.0, 1.0)
+    local rankScale = clamp(tonumber(scaleMult) or 1.0, 0.25, 2.5)
+    local rankAlpha = clamp(tonumber(alphaMult) or 1.0, 0.20, 2.0)
 
     local minScale = tonumber(category and category.minScale) or 0.15
     local maxScale = tonumber(category and category.maxScale) or 0.58
@@ -785,8 +834,8 @@ function BlueK9Logic.computeVfxParams(intensity, category, distanceFactor, rampF
     local maxAlpha = tonumber(category and category.maxAlpha) or 0.84
 
     local effectiveT = t * rampF
-    local scale = lerp(minScale, maxScale, effectiveT) * lerp(0.55, 1.0, distF)
-    local alpha = lerp(minAlpha, maxAlpha, effectiveT) * distF * rampF
+    local scale = lerp(minScale, maxScale, effectiveT) * lerp(0.55, 1.0, distF) * rankScale
+    local alpha = lerp(minAlpha, maxAlpha, effectiveT) * distF * rampF * rankAlpha
 
     return scale, clamp(alpha, 0.0, 1.0)
 end

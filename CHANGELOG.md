@@ -2,6 +2,17 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.6 (2026-12-09)
+
+- Added full **skill-rank scaling** across `Config.Progression.Levels` (`Lv.1 Novice` → `Lv.4 Master`) so progression visibly transforms a K9's nose:
+  - **Smoke Size (`scaleMult`)**: `0.68x` smaller wisps at Novice up to `1.28x` bold plumes at Master (applies to contraband smoke and directional tracking streams).
+  - **Smoke Visibility (`alphaMult`)**: `0.55x` fainter smoke at Novice up to `1.20x` most vivid/visible at Master.
+  - **Scent Mode Duration (`durationBonus`)**: `35s` (`-10s`) at Novice up to `70s` (`+25s`) at Master via `BlueK9Logic.computeScentDuration`.
+  - **Trail Memory (`trailLifetimeMult`)**: `0.75x` at Novice up to `1.50x` at Master so experienced tracking K9s can pick up much older footsteps and crime-scene trails.
+- Displayed Scent Size / Visibility, Scent Mode Duration bonus, and Trail Memory inside the F6 K9 Skills detail view.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.5 (2026-12-09)
 
 - Built a custom multi-effect **`blue_k9_scent.ypt`** particle pack in **Cfx.re Catalyst** for both **GTA V Legacy (Gen8)** (`stream/blue_k9_scent.ypt`) and **GTA V Enhanced (Gen9)** (`stream_enhanced/blue_k9_scent.ypt`), replacing GTA V's non-tintable `exp_grd_bzgas_smoke`.

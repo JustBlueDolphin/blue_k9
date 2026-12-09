@@ -339,7 +339,8 @@ lib.callback.register('blue_k9:server:toggleScentMode', function(src, forceState
     end
 
     local mode = Config.ScentMode.Mode or 'timed'
-    local duration = tonumber(Config.ScentMode.DurationSeconds) or 45
+    local baseDuration = tonumber(Config.ScentMode.DurationSeconds) or 45
+    local duration = BlueK9Logic.computeScentDuration(baseDuration, skills, skillData, Config.Progression)
     local expiresAt = nil
     if mode == 'timed' and duration > 0 then
         expiresAt = now + duration
@@ -604,8 +605,22 @@ lib.callback.register('blue_k9:server:scan', function(src, payload)
                 local locked = lockedTracks[src]
                 local trackProg = BlueK9Logic.getSkillProgress(skillData.tracking, Config.Progression)
                 local trackBonus = (trackProg.unlocked and trackProg.rangeBonus) or 0.0
-                resultTrails = K9Tracking.getBreadcrumbsForScan(src, locked and locked.identifier or nil, trackBonus, wMods.trailLifetimeMult)
+                local rankLifeMult = (trackProg.unlocked and trackProg.trailLifetimeMult) or 1.0
+                local effectiveLifeMult = (tonumber(wMods.trailLifetimeMult) or 1.0) * rankLifeMult
+                resultTrails = K9Tracking.getBreadcrumbsForScan(src, locked and locked.identifier or nil, trackBonus, effectiveLifeMult)
             end
+        end
+    end
+
+    -- Per-category rank multipliers so Novice K9s see smaller/fainter wisps and Master K9s see bold plumes
+    local skillScales = {}
+    local skillAlphas = {}
+    for i = 1, #activeSkills do
+        local catId = activeSkills[i]
+        local prog = BlueK9Logic.getSkillProgress(skillData[catId], Config.Progression)
+        if prog.unlocked then
+            skillScales[catId] = prog.scaleMult
+            skillAlphas[catId] = prog.alphaMult
         end
     end
 
@@ -615,6 +630,8 @@ lib.callback.register('blue_k9:server:scan', function(src, payload)
         remaining = remaining,
         rangeBonus = rangeBonus,
         rangeMult = wMods.rangeMult,
+        skillScales = skillScales,
+        skillAlphas = skillAlphas,
         players = resultPlayers,
         vehicles = resultVehicles,
         drops = resultDrops,

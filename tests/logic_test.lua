@@ -465,6 +465,23 @@ assertNear(BlueK9Logic.headingFromVector(0, -1), 180.0, 0.01, 'headingFromVector
 assertNear(BlueK9Logic.headingFromVector(1, 0), 270.0, 0.01, 'headingFromVector East (+X) -> 270 deg')
 assertNear(BlueK9Logic.headingFromVector(0, 0), 0.0, 0.01, 'headingFromVector zero vector -> 0 deg')
 
+-- Rank-based scent size, visibility (alpha), duration, and trail memory scaling (Novice < Master)
+local noviceProg = BlueK9Logic.getSkillProgress({ unlocked = true, xp = 0 }, Config.Progression)
+local masterProg = BlueK9Logic.getSkillProgress({ unlocked = true, xp = 600 }, Config.Progression)
+assertTrue(noviceProg.scaleMult < 1.0 and masterProg.scaleMult > 1.0, 'Novice scaleMult < 1.0 < Master scaleMult')
+assertTrue(noviceProg.alphaMult < 1.0 and masterProg.alphaMult > 1.0, 'Novice alphaMult < 1.0 < Master alphaMult')
+assertTrue(noviceProg.trailLifetimeMult < masterProg.trailLifetimeMult, 'Master smells older trails than Novice')
+
+local novScale, novAlpha = BlueK9Logic.computeVfxParams(0.6, Config.ScentCategories.weed, 1.0, 1.0, noviceProg.scaleMult, noviceProg.alphaMult)
+local masScale, masAlpha = BlueK9Logic.computeVfxParams(0.6, Config.ScentCategories.weed, 1.0, 1.0, masterProg.scaleMult, masterProg.alphaMult)
+assertTrue(masScale > novScale * 1.5, 'Master smoke scale is significantly larger than Novice')
+assertTrue(masAlpha > novAlpha * 1.5, 'Master smoke alpha is significantly more visible than Novice')
+
+local novDur = BlueK9Logic.computeScentDuration(45, { 'weed' }, { weed = { unlocked = true, xp = 0 } }, Config.Progression)
+local masDur = BlueK9Logic.computeScentDuration(45, { 'weed' }, { weed = { unlocked = true, xp = 600 } }, Config.Progression)
+assertNear(novDur, 35, 0.01, 'Novice Scent Mode duration is 35s (45 - 10)')
+assertNear(masDur, 70, 0.01, 'Master Scent Mode duration is 70s (45 + 25)')
+
 print(('blue_k9 logic_test: %d passed, %d failed'):format(passed, failed))
 if failed > 0 then
     os.exit(1)

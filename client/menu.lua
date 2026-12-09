@@ -165,12 +165,25 @@ local function buildSkillMetadata(prog, cat)
         }
     end
 
-    return {
+    local durSign = (prog.durationBonus or 0) >= 0 and '+' or ''
+    local meta = {
         { label = 'Status', value = statusVal },
         { label = xpLabel, value = xpVal },
         { label = 'Nose Sensitivity', value = ('%d%% threshold'):format(math.floor(prog.thresholdMult * 100 + 0.5)) },
         { label = 'Range Bonus', value = ('+%gm'):format(prog.rangeBonus) },
+        { label = 'Scent Size / Visibility', value = ('%d%% size / %d%% opacity'):format(
+            math.floor((prog.scaleMult or 1.0) * 100 + 0.5),
+            math.floor((prog.alphaMult or 1.0) * 100 + 0.5)
+        ) },
+        { label = 'Scent Mode Duration', value = ('%s%ds'):format(durSign, prog.durationBonus or 0) },
     }
+    if type(cat) == 'table' and cat.isTracking == true then
+        meta[#meta + 1] = {
+            label = 'Trail Memory',
+            value = ('%d%% lifetime'):format(math.floor((prog.trailLifetimeMult or 1.0) * 100 + 0.5)),
+        }
+    end
+    return meta
 end
 
 ---Run a physical sniffing/imprinting drill over a real placed training pouch or scent rag.

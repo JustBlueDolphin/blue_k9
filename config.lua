@@ -101,11 +101,15 @@ Config.Progression = {
     --   xpRequired: cumulative XP needed to reach this level.
     --   thresholdMult: multiplier on the category's detection threshold (< 1.0 = sharper nose, smells smaller amounts!).
     --   rangeBonus: extra meters added to detection / tracking range at this rank.
+    --   scaleMult: multiplier on scent smoke / trail size (< 1.0 = smaller wisps while learning, > 1.0 = larger plumes at Master).
+    --   alphaMult: multiplier on smoke visibility/opacity (< 1.0 = fainter at Novice, > 1.0 = most visible at Master).
+    --   durationBonus: seconds added to (or subtracted from) Scent Mode duration at this rank.
+    --   trailLifetimeMult: multiplier on how old of a human scent trail the K9 can still smell.
     Levels = {
-        [1] = { label = 'Novice',  xpRequired = 0,   thresholdMult = 1.15, rangeBonus = 0.0 },
-        [2] = { label = 'Trained', xpRequired = 100, thresholdMult = 1.00, rangeBonus = 2.0 },
-        [3] = { label = 'Veteran', xpRequired = 250, thresholdMult = 0.80, rangeBonus = 4.0 },
-        [4] = { label = 'Master',  xpRequired = 500, thresholdMult = 0.65, rangeBonus = 6.0 },
+        [1] = { label = 'Novice',  xpRequired = 0,   thresholdMult = 1.15, rangeBonus = 0.0, scaleMult = 0.68, alphaMult = 0.55, durationBonus = -10, trailLifetimeMult = 0.75 },
+        [2] = { label = 'Trained', xpRequired = 100, thresholdMult = 1.00, rangeBonus = 2.0, scaleMult = 0.86, alphaMult = 0.75, durationBonus = 0,   trailLifetimeMult = 1.00 },
+        [3] = { label = 'Veteran', xpRequired = 250, thresholdMult = 0.80, rangeBonus = 4.0, scaleMult = 1.06, alphaMult = 0.95, durationBonus = 12,  trailLifetimeMult = 1.25 },
+        [4] = { label = 'Master',  xpRequired = 500, thresholdMult = 0.65, rangeBonus = 6.0, scaleMult = 1.28, alphaMult = 1.20, durationBonus = 25,  trailLifetimeMult = 1.50 },
     },
 
     -- Physical Training Drills (performed via ox_target on placed training pouches / scent rags)

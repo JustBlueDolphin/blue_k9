@@ -138,6 +138,8 @@ local function spawnEmitter(spec, scale, alpha, scanGeneration)
         category = cat,
         intensity = spec.intensity,
         maxRange = spec.maxRange,
+        scaleMult = tonumber(spec.scaleMult) or 1.0,
+        alphaMult = tonumber(spec.alphaMult) or 1.0,
         scale = scale,
         alpha = alpha,
     }
@@ -353,11 +355,17 @@ function K9Vfx.applyScan(scan, rampFactor)
 
     -- Spawn new emitters or update existing ones smoothly
     local fadeFrac = tonumber(Config.Vfx.FadeStartFraction) or 0.65
+    local skillScales = type(scan.skillScales) == 'table' and scan.skillScales or nil
+    local skillAlphas = type(scan.skillAlphas) == 'table' and scan.skillAlphas or nil
     for key, spec in pairs(desired) do
         if scanGeneration ~= generation then return end
         local distF = BlueK9Logic.distanceFactor(spec.dist, spec.maxRange, fadeFrac)
         local cat = Config.ScentCategories[spec.catId] or {}
-        local scale, alpha = BlueK9Logic.computeVfxParams(spec.intensity, cat, distF, rampFactor)
+        local sMult = (skillScales and tonumber(skillScales[spec.catId])) or 1.0
+        local aMult = (skillAlphas and tonumber(skillAlphas[spec.catId])) or 1.0
+        spec.scaleMult = sMult
+        spec.alphaMult = aMult
+        local scale, alpha = BlueK9Logic.computeVfxParams(spec.intensity, cat, distF, rampFactor, sMult, aMult)
 
         local existing = emitters[key]
         if existing then
@@ -373,6 +381,8 @@ function K9Vfx.applyScan(scan, rampFactor)
             existing.intensity = spec.intensity
             existing.coords = spec.coords
             existing.entity = spec.entity
+            existing.scaleMult = sMult
+            existing.alphaMult = aMult
             if spec.kind == 'trail' and spec.coords then
                 local newH = tonumber(spec.heading) or 0.0
                 if math.abs((existing.heading or 0.0) - newH) > 5.0 then
@@ -428,7 +438,7 @@ function K9Vfx.tick(rampFactor)
                 removeEmitter(key)
             else
                 local distF = BlueK9Logic.distanceFactor(dist, em.maxRange, fadeFrac)
-                local scale, alpha = BlueK9Logic.computeVfxParams(em.intensity, em.category, distF, rampFactor)
+                local scale, alpha = BlueK9Logic.computeVfxParams(em.intensity, em.category, distF, rampFactor, em.scaleMult, em.alphaMult)
                 if math.abs(em.scale - scale) > 0.01 then
                     SetParticleFxLoopedScale(em.handle, scale)
                     em.scale = scale
