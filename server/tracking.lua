@@ -16,8 +16,22 @@ local trails = {}
 -- vehicleLastDriver[netId] = { identifier = string, t = number }
 local vehicleLastDriver = {}
 
--- srcToIdentifier[src] = identifier
+-- srcToIdentifier[src] = identifier (character ids only: license:/src: fallbacks are re-read until a character loads)
 local srcToIdentifier = {}
+
+-- washCooldown[src] = os.time() the next water wash is accepted
+local washCooldown = {}
+
+---Character identifier for `src`, cached once it is a real character id.
+local function identifierOf(src)
+    local identifier = srcToIdentifier[src]
+    if identifier then return identifier end
+    identifier = Bridge.getIdentifier(src)
+    if identifier and not identifier:find('^license:') and not identifier:find('^src:') then
+        srcToIdentifier[src] = identifier
+    end
+    return identifier
+end
 
 -- activeRagRecorders[src] = { ragId, trailId, startedAt, lastMovedAt, maxDuration, idleStop }
 local activeRagRecorders = {}
@@ -75,7 +89,7 @@ end
 ---@param src number
 function K9Tracking.washTrail(src)
     if not Config.Tracking.Enabled or not Config.Tracking.WaterBreaksTrail then return end
-    local identifier = srcToIdentifier[src] or Bridge.getIdentifier(src)
+    local identifier = identifierOf(src)
     if not identifier then return end
     local trail = trails[identifier]
     if trail then
@@ -85,25 +99,27 @@ function K9Tracking.washTrail(src)
 end
 
 ---Record a player's current position if they have moved far enough on foot.
-local function samplePlayer(src, now, lifetime, minDist, maxPoints)
+---@param leoSet table<number, true>? on-duty LEOs built once per tick; nil = ask the bridge for this player
+local function samplePlayer(src, now, lifetime, minDist, maxPoints, leoSet)
     local ped = GetPlayerPed(src)
     if not ped or ped == 0 or not DoesEntityExist(ped) then return end
 
-    if Config.Tracking.IgnoreLeoTrails and Bridge.isOnDutyLeo(src) then
-        return
+    if Config.Tracking.IgnoreLeoTrails then
+        if leoSet then
+            if leoSet[src] then return end
+        elseif Bridge.isOnDutyLeo(src) then
+            return
+        end
     end
 
-    local identifier = srcToIdentifier[src]
-    if not identifier then
-        identifier = Bridge.getIdentifier(src)
-        if not identifier then return end
-        srcToIdentifier[src] = identifier
-    end
+    local identifier = identifierOf(src)
+    if not identifier then return end
 
     local veh = GetVehiclePedIsIn(ped, false)
     if veh and veh ~= 0 then
         local netId = NetworkGetNetworkIdFromEntity(veh)
-        if netId and netId > 0 then
+        -- only the driver is the car's last driver; a passenger must not leave the driver's scent on it
+        if netId and netId > 0 and GetPedInVehicleSeat(veh, -1) == ped then
             vehicleLastDriver[netId] = { identifier = identifier, t = now }
         end
         if Config.Tracking.PauseInVehicle then
@@ -595,9 +611,8 @@ function K9Tracking.registerCrimeScene(coords, label, suspectSrc, bucket)
         if Config.Tracking.IgnoreLeoTrails and Bridge.isOnDutyLeo(pSrc) then return end
         local ped = GetPlayerPed(pSrc)
         if not ped or ped == 0 or not DoesEntityExist(ped) then return end
-        local id = srcToIdentifier[pSrc] or Bridge.getIdentifier(pSrc)
+        local id = identifierOf(pSrc)
         if not id or captured[id] then return end
-        srcToIdentifier[pSrc] = id
         -- Seed a fresh breadcrumb right at the crime scene even if the suspect was standing still
         samplePlayer(pSrc, now, crimeLifetime, 0.0, maxPoints)
         if trails[id] then
@@ -737,14 +752,33 @@ AddEventHandler('playerDropped', function()
     local src = source
     local identifier = srcToIdentifier[src]
     srcToIdentifier[src] = nil
+    washCooldown[src] = nil
     activeRagRecorders[src] = nil
     if identifier and trails[identifier] then
         trails[identifier].src = nil
     end
 end)
 
+-- Character switch: the next character on this source has another identifier.
+local function forgetCharacter(src)
+    local identifier = srcToIdentifier[src]
+    srcToIdentifier[src] = nil
+    if identifier and trails[identifier] then
+        trails[identifier].src = nil
+    end
+end
+AddEventHandler('qbx_core:server:playerLoggedOut', forgetCharacter)
+AddEventHandler('QBCore:Server:PlayerLoaded', function(player) forgetCharacter(player.PlayerData.source) end)
+AddEventHandler('esx:playerLoaded', forgetCharacter)
+
 RegisterNetEvent('blue_k9:server:waterWash', function()
     local src = source
+    -- The client reports this; one wash per 20 s, and never from a car (a boat or a car in water is not swimming).
+    local now = os.time()
+    if washCooldown[src] and now < washCooldown[src] then return end
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 or GetVehiclePedIsIn(ped, false) ~= 0 then return end
+    washCooldown[src] = now + 20
     K9Tracking.washTrail(src)
     if Config.ResidualScent and Config.ResidualScent.Enabled and Config.ResidualScent.WaterClearsResidual and K9Residual then
         K9Residual.clearPlayer(src)
@@ -764,11 +798,12 @@ CreateThread(function()
             local minDist = tonumber(Config.Tracking.MinMoveDistance) or 3.0
             local maxPoints = tonumber(Config.Tracking.MaxPointsPerPlayer) or 60
 
+            local leoSet = Config.Tracking.IgnoreLeoTrails and Bridge.onDutyLeoSet() or nil
             local players = GetPlayers()
             for i = 1, #players do
                 local src = tonumber(players[i])
                 if src then
-                    samplePlayer(src, now, lifetime, minDist, maxPoints)
+                    samplePlayer(src, now, lifetime, minDist, maxPoints, leoSet)
                 end
             end
 

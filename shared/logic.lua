@@ -342,10 +342,12 @@ function BlueK9Logic.normalizeSkillData(rawSkillData, legacySkills, categories, 
                     }
                 else
                     local uxp = math.max(0, math.floor(tonumber(entry.unlockXp) or 0))
-                    if uxp > 0 then
+                    -- A locked skill can hold XP: Mode 'all' lends skills that were never learned.
+                    local xp = math.max(0, math.floor(tonumber(entry.xp) or 0))
+                    if uxp > 0 or xp > 0 then
                         out[id] = {
                             unlocked = false,
-                            xp = 0,
+                            xp = xp,
                             unlockXp = uxp,
                         }
                     end
@@ -436,7 +438,6 @@ function BlueK9Logic.applySkillXp(skillData, catId, xpGain, isDrill, progression
         if entry.unlockXp >= unlockReq then
             entry.unlocked = true
             entry.unlockXp = unlockReq
-            entry.xp = 0
             unlockedNow = true
         end
         skillData[catId] = entry
@@ -444,7 +445,7 @@ function BlueK9Logic.applySkillXp(skillData, catId, xpGain, isDrill, progression
             ok = true,
             unlockedNow = unlockedNow,
             leveledUp = false,
-            level = unlockedNow and 1 or 0,
+            level = unlockedNow and BlueK9Logic.computeLevelFromXp(entry.xp, progressionCfg) or 0,
             entry = entry,
         }
     end

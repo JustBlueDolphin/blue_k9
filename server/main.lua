@@ -11,6 +11,7 @@ local activeDrills = {}          -- activeDrills[src] = { catId = string, starte
 local fieldXpLock = {}           -- fieldXpLock[src] = { [targetKey] = readyAtSeconds }
 local lockedTracks = {}          -- lockedTracks[src] = { identifier = string, label = string }
 local praiseCooldowns = {}       -- praiseCooldowns[k9Src] = readyAtSeconds
+local lastScan = {}              -- lastScan[src] = { at = GetGameTimer(), result } of the last scan answered
 local apprehensionCooldowns = {} -- apprehensionCooldowns[src] = readyAtSeconds
 local apprehensionImmunity = {}  -- apprehensionImmunity[targetSrc] = readyAtSeconds
 
@@ -137,6 +138,49 @@ local function resolveSkillProfile(src)
     return BlueK9Logic.listUnlockedSkills(defaultData, Config.ScentCategories), defaultData
 end
 
+---Save a K9's own progress and return the skills that count right now.
+---Mode 'all' lends every skill: what was never learned stays locked in the saved profile, only its XP is kept.
+---@param src number
+---@param identifier string
+---@param data table
+---@param updatedBy string
+---@return string[] skills, table skillData
+local function saveOwnProgress(src, identifier, data, updatedBy)
+    if Config.Skills.Mode == 'all' then
+        local saved = K9DB.get(identifier)
+        for id, entry in pairs(data) do
+            local learned = saved and saved.skillData[id]
+            entry.unlocked = learned ~= nil and learned.unlocked == true
+        end
+    end
+    K9DB.save(identifier, {
+        characterName = Bridge.getPlayerName(src),
+        skillData = data,
+        updatedBy = updatedBy,
+    })
+    return resolveSkillProfile(src)
+end
+
+---Skill data after the skills of a K9 were picked (certified, self-selected or set by another script).
+---A picked skill keeps its XP or gets `grantXp`, progress on skills never learned stays, a learned skill left out goes.
+---@param existingData table
+---@param skills string[]
+---@param grantXp number?
+---@return table
+local function pickSkills(existingData, skills, grantXp)
+    local nextData = {}
+    for id, entry in pairs(cloneSkillData(existingData)) do
+        if not entry.unlocked then nextData[id] = entry end
+    end
+    local unlockReq = Config.Progression and Config.Progression.Training and Config.Progression.Training.UnlockXpRequired or 60
+    local picked = BlueK9Logic.sanitizeSkills(skills, Config.ScentCategories, Config.Skills.MaxSkills)
+    for i = 1, #picked do
+        local prev = existingData[picked[i]]
+        nextData[picked[i]] = { unlocked = true, xp = grantXp or prev and prev.xp or 0, unlockXp = unlockReq }
+    end
+    return nextData
+end
+
 local function maxRangeBonusForSkills(activeSkills, skillData)
     if not Config.Progression or not Config.Progression.Enabled then return 0.0 end
     local best = 0.0
@@ -206,19 +250,15 @@ local function awardFieldXp(src, catId, targetKey, amount)
 
     locks[key] = now + (tonumber(fcfg.TargetCooldownSeconds) or 300)
 
-    local profile = K9DB.save(identifier, {
-        characterName = Bridge.getPlayerName(src),
-        skillData = dataCopy,
-        updatedBy = 'field_xp',
-    })
+    local skills, skillData = saveOwnProgress(src, identifier, dataCopy, 'field_xp')
 
     TriggerClientEvent('blue_k9:client:skillProgress', src, {
         catId = catId,
         xpGain = gain,
         leveledUp = res.leveledUp == true,
         level = res.level,
-        skills = profile.skills,
-        skillData = profile.skillData,
+        skills = skills,
+        skillData = skillData,
     })
 end
 
@@ -282,6 +322,7 @@ lib.callback.register('blue_k9:server:getState', function(src)
 
     return {
         authorized = authorized,
+        offDuty = not authorized and Bridge.isAuthorizedK9(src, false),
         isSupervisor = supervisor,
         identifier = identifier,
         skills = skills,
@@ -386,8 +427,8 @@ local function resolveActiveScanSkills(ownedSkills, focusFilter)
     return filtered
 end
 
----Authoritative scent scan invoked periodically by the client while Scent Mode is active.
-lib.callback.register('blue_k9:server:scan', function(src, payload)
+---One scent scan for `src`, run by the callback below.
+local function scan(src, payload)
     local session = sessions[src]
     if not session then
         return { active = false }
@@ -420,7 +461,10 @@ lib.callback.register('blue_k9:server:scan', function(src, payload)
     local activeSkills = resolveActiveScanSkills(ownedSkills, type(payload) == 'table' and payload.focus or nil)
     local rangeBonus = maxRangeBonusForSkills(activeSkills, skillData)
 
-    local weatherName = type(payload) == 'table' and type(payload.weather) == 'string' and payload.weather or nil
+    -- The server's weather sync is the truth; the client's word is only a fallback.
+    local synced = GlobalState.weather
+    local weatherName = type(synced) == 'table' and type(synced.weather) == 'string' and synced.weather
+        or type(payload) == 'table' and type(payload.weather) == 'string' and payload.weather or nil
     local isIndoors = type(payload) == 'table' and payload.indoors == true
     local wMods = BlueK9Logic.getWeatherModifiers(weatherName, Config.Weather, isIndoors)
 
@@ -637,6 +681,21 @@ lib.callback.register('blue_k9:server:scan', function(src, payload)
         drops = resultDrops,
         trails = resultTrails,
     }
+end
+
+---Authoritative scent scan invoked periodically by the client while Scent Mode is active.
+---The client scans every ScanIntervalMs; a request much sooner gets the last answer again instead of a new scan.
+lib.callback.register('blue_k9:server:scan', function(src, payload)
+    local nowMs = GetGameTimer()
+    local minGap = math.max(400, (tonumber(Config.ScentMode.ScanIntervalMs) or 1500) * 0.5)
+    local last = lastScan[src]
+    if last and sessions[src] and nowMs - last.at < minGap then return last.result end
+
+    -- Noted before the scan: it waits for the database, and a request in the meantime must not start another one.
+    last = { at = nowMs, result = last and last.result or { active = true } }
+    lastScan[src] = last
+    last.result = scan(src, payload)
+    return last.result
 end)
 
 -- =============================================================================
@@ -794,11 +853,7 @@ lib.callback.register('blue_k9:server:completeDrill', function(src, aidId, passe
         drillCooldowns[src] = nowSec() + drillCd
     end
 
-    local profile = K9DB.save(identifier, {
-        characterName = Bridge.getPlayerName(src),
-        skillData = dataCopy,
-        updatedBy = 'training_drill',
-    })
+    local skills, skillData = saveOwnProgress(src, identifier, dataCopy, 'training_drill')
 
     return {
         ok = true,
@@ -806,8 +861,8 @@ lib.callback.register('blue_k9:server:completeDrill', function(src, aidId, passe
         unlockedNow = res.unlockedNow == true,
         leveledUp = res.leveledUp == true,
         level = res.level,
-        skills = profile.skills,
-        skillData = profile.skillData,
+        skills = skills,
+        skillData = skillData,
         cooldown = drillCd,
     }
 end)
@@ -830,16 +885,12 @@ lib.callback.register('blue_k9:server:forgetSkill', function(src, catId)
     local dataCopy = cloneSkillData(currentData)
     dataCopy[catId] = nil
 
-    local profile = K9DB.save(identifier, {
-        characterName = Bridge.getPlayerName(src),
-        skillData = dataCopy,
-        updatedBy = Bridge.getPlayerName(src),
-    })
+    local skills, skillData = saveOwnProgress(src, identifier, dataCopy, Bridge.getPlayerName(src))
 
     return {
         ok = true,
-        skills = profile.skills,
-        skillData = profile.skillData,
+        skills = skills,
+        skillData = skillData,
     }
 end)
 
@@ -859,21 +910,9 @@ lib.callback.register('blue_k9:server:setSelfSkills', function(src, skills)
     end
 
     local _, existingData = resolveSkillProfile(src)
-    local sanitized = BlueK9Logic.sanitizeSkills(skills, Config.ScentCategories, Config.Skills.MaxSkills)
-    local nextData = {}
-    for i = 1, #sanitized do
-        local id = sanitized[i]
-        local prev = existingData[id]
-        nextData[id] = {
-            unlocked = true,
-            xp = prev and prev.xp or 0,
-            unlockXp = Config.Progression and Config.Progression.Training and Config.Progression.Training.UnlockXpRequired or 60,
-        }
-    end
-
     local profile = K9DB.save(identifier, {
         characterName = Bridge.getPlayerName(src),
-        skillData = nextData,
+        skillData = pickSkills(existingData, skills),
         updatedBy = Bridge.getPlayerName(src),
     })
 
@@ -926,18 +965,17 @@ lib.callback.register('blue_k9:server:certifyProfile', function(src, targetData)
     if not Bridge.isSupervisor(src) then
         return { ok = false, reason = 'not_supervisor' }
     end
-    if type(targetData) ~= 'table' or type(targetData.identifier) ~= 'string' or targetData.identifier == '' then
+    if type(targetData) ~= 'table' or type(targetData.identifier) ~= 'string' or targetData.identifier == ''
+        or #targetData.identifier > 64 then
         return { ok = false, reason = 'invalid_identifier' }
     end
 
     local identifier = targetData.identifier
-    local characterName = type(targetData.characterName) == 'string' and targetData.characterName ~= ''
-        and targetData.characterName or identifier
+    local characterName = (type(targetData.characterName) == 'string' and targetData.characterName ~= ''
+        and targetData.characterName or identifier):sub(1, 128)
     local notes = type(targetData.notes) == 'string' and targetData.notes:sub(1, 255) or nil
 
     local existing = K9DB.get(identifier)
-    local existingData = existing and existing.skillData or {}
-    local sanitized = BlueK9Logic.sanitizeSkills(targetData.skills, Config.ScentCategories, Config.Skills.MaxSkills)
 
     -- Preserve existing XP on kept skills, or apply optional grantLevel from supervisor
     local grantLevel = tonumber(targetData.grantLevel)
@@ -946,25 +984,9 @@ lib.callback.register('blue_k9:server:certifyProfile', function(src, targetData)
         grantXp = tonumber(Config.Progression.Levels[grantLevel].xpRequired) or 0
     end
 
-    local nextData = {}
-    local unlockReq = Config.Progression and Config.Progression.Training and Config.Progression.Training.UnlockXpRequired or 60
-    for i = 1, #sanitized do
-        local id = sanitized[i]
-        local prev = existingData[id]
-        local xp = prev and prev.xp or 0
-        if grantXp ~= nil then
-            xp = grantXp
-        end
-        nextData[id] = {
-            unlocked = true,
-            xp = xp,
-            unlockXp = unlockReq,
-        }
-    end
-
     local profile = K9DB.save(identifier, {
         characterName = characterName,
-        skillData = nextData,
+        skillData = pickSkills(existing and existing.skillData or {}, targetData.skills, grantXp),
         notes = notes,
         updatedBy = Bridge.getPlayerName(src),
     })
@@ -973,7 +995,7 @@ lib.callback.register('blue_k9:server:certifyProfile', function(src, targetData)
     for i = 1, #players do
         local pSrc = tonumber(players[i])
         if pSrc and Bridge.getIdentifier(pSrc) == identifier then
-            TriggerClientEvent('blue_k9:client:skillsUpdated', pSrc, profile.skills, profile.skillData)
+            TriggerClientEvent('blue_k9:client:skillsUpdated', pSrc, resolveSkillProfile(pSrc))
             break
         end
     end
@@ -985,7 +1007,7 @@ lib.callback.register('blue_k9:server:deleteProfile', function(src, identifier)
     if not Bridge.isSupervisor(src) then
         return { ok = false, reason = 'not_supervisor' }
     end
-    if type(identifier) ~= 'string' or identifier == '' then
+    if type(identifier) ~= 'string' or identifier == '' or #identifier > 64 then
         return { ok = false, reason = 'invalid_identifier' }
     end
 
@@ -1169,7 +1191,7 @@ lib.callback.register('blue_k9:server:praiseK9', function(src, targetSrc)
         return { ok = false, reason = 'not_authorized' }
     end
     local k9Src = tonumber(targetSrc)
-    if not k9Src or k9Src == src or not isK9PedServer(k9Src) then
+    if not k9Src or k9Src == src or not isK9PedServer(k9Src) or not Bridge.isAuthorizedK9(k9Src) then
         return { ok = false, reason = 'invalid_target' }
     end
     local hPed = GetPlayerPed(src)
@@ -1207,7 +1229,7 @@ lib.callback.register('blue_k9:server:handlerVehicleK9', function(src, targetSrc
         return { ok = false, reason = 'not_authorized' }
     end
     local k9Src = tonumber(targetSrc)
-    if not k9Src or k9Src == src or not isK9PedServer(k9Src) then
+    if not k9Src or k9Src == src or not isK9PedServer(k9Src) or not Bridge.isAuthorizedK9(k9Src) then
         return { ok = false, reason = 'invalid_target' }
     end
     local hPed = GetPlayerPed(src)
@@ -1247,6 +1269,11 @@ lib.callback.register('blue_k9:server:apprehend', function(src, targetSrc)
 
     if appCfg.RequireK9Ped and not isK9PedServer(src) then
         return { ok = false, reason = 'not_k9_ped' }
+    end
+
+    -- Down or dead: the K9 menu still opens then, and qbx_medical sets isDead up to a second after the health is 0.
+    if Player(src).state.isDead or GetEntityHealth(GetPlayerPed(src)) <= 0 then
+        return { ok = false, reason = 'k9_down' }
     end
 
     local skills, skillData = resolveSkillProfile(src)
@@ -1327,6 +1354,7 @@ AddEventHandler('playerDropped', function()
     fieldXpLock[src] = nil
     lockedTracks[src] = nil
     praiseCooldowns[src] = nil
+    lastScan[src] = nil
     apprehensionCooldowns[src] = nil
     apprehensionImmunity[src] = nil
 end)
@@ -1366,15 +1394,16 @@ end)
 
 exports('SetSkills', function(identifier, skills, updatedBy)
     if type(identifier) ~= 'string' or identifier == '' then return false end
-    local profile = K9DB.save(identifier, {
-        skills = skills,
+    local existing = K9DB.get(identifier)
+    K9DB.save(identifier, {
+        skillData = type(skills) == 'table' and pickSkills(existing and existing.skillData or {}, skills) or nil,
         updatedBy = updatedBy or 'export',
     })
     local players = GetPlayers()
     for i = 1, #players do
         local pSrc = tonumber(players[i])
         if pSrc and Bridge.getIdentifier(pSrc) == identifier then
-            TriggerClientEvent('blue_k9:client:skillsUpdated', pSrc, profile.skills, profile.skillData)
+            TriggerClientEvent('blue_k9:client:skillsUpdated', pSrc, resolveSkillProfile(pSrc))
             break
         end
     end

@@ -18,6 +18,7 @@ local lockedTrack = nil      -- { identifier, label }
 local hudVisible = false
 local screenFilterApplied = false
 local latchSlowToken = 0
+local scentSession = 0 -- bumped per Scent Mode start, so loops from an older session stop
 
 -- Hash-to-name lookup for weather modifiers
 local weatherHashMap = {}
@@ -368,9 +369,12 @@ local function endScentModeLocal(message, ntype)
 end
 
 local function startLoops()
+    scentSession = scentSession + 1
+    local mySession = scentSession
+
     -- Visual tick (smooth ramp-up, distance fade, HUD countdown)
     CreateThread(function()
-        while scentActive do
+        while scentActive and scentSession == mySession do
             if scentModeType == 'timed' and scentDurationSec > 0 then
                 local elapsed = (GetGameTimer() - scentStartedMs) / 1000.0
                 scentRemainingSec = math.max(0.0, scentDurationSec - elapsed)
@@ -387,11 +391,11 @@ local function startLoops()
         local interval = tonumber(Config.ScentMode.ScanIntervalMs) or 1500
         if interval < 500 then interval = 500 end
 
-        while scentActive do
+        while scentActive and scentSession == mySession do
             local candidates = gatherScanCandidates()
             local res = lib.callback.await('blue_k9:server:scan', false, candidates)
 
-            if not scentActive then break end
+            if not scentActive or scentSession ~= mySession then break end
 
             if not res or not res.active then
                 if res and res.expired then
@@ -464,6 +468,8 @@ function K9Scent.reasonMessage(reason, cooldown)
         return 'Unlearning K9 skills is disabled on this server.'
     elseif reason == 'apprehension_disabled' then
         return 'K9 apprehension / leg-latch is disabled.'
+    elseif reason == 'k9_down' then
+        return 'You cannot do that while you are down.'
     elseif reason == 'no_apprehension_skill' then
         return 'Your K9 is not trained in Apprehension / Leg-Latch.'
     elseif reason == 'apprehension_cooldown' then
@@ -712,21 +718,26 @@ if Config.ResidualScent and Config.ResidualScent.Enabled
 then
     CreateThread(function()
         local lastGsrMs = 0
+        local lastWeapon, lastAmmo = nil, 0
         while true do
-            local ped = PlayerPedId()
+            local ped = cache.ped
             local now = GetGameTimer()
             if (now - lastGsrMs) < 4000 then
+                lastWeapon = nil
                 Wait(500)
             elseif IsPedArmed(ped, 4) then
-                if IsPedShooting(ped) then
-                    local weapon = GetSelectedPedWeapon(ped)
-                    if not excludedGsrWeapons[weapon] then
-                        lastGsrMs = now
-                        TriggerServerEvent('blue_k9:server:gunshot')
-                    end
+                local weapon = GetSelectedPedWeapon(ped)
+                local ammo = GetAmmoInPedWeapon(ped, weapon)
+                -- IsPedShooting lasts one frame; the ammo drop catches a shot fired while this loop slept
+                local fired = IsPedShooting(ped) or (weapon == lastWeapon and ammo < lastAmmo)
+                lastWeapon, lastAmmo = weapon, ammo
+                if fired and not excludedGsrWeapons[weapon] then
+                    lastGsrMs = now
+                    TriggerServerEvent('blue_k9:server:gunshot')
                 end
-                Wait(0)
+                Wait((IsControlPressed(0, 24) or IsPlayerFreeAiming(cache.playerId)) and 0 or 250)
             else
+                lastWeapon = nil
                 Wait(500)
             end
         end
@@ -772,6 +783,8 @@ if Config.Tracking and Config.Tracking.Enabled then
 end
 
 ClientBridge.registerKeybind('scent_mode', 'K9: Toggle Scent Mode', Config.Keybinds.ScentMode, function()
+    -- Not a K9 and not in Scent Mode: the key belongs to something else, so stay quiet.
+    if not scentActive and not ClientBridge.isK9Ped(cache.ped) and #ownedSkills == 0 then return end
     K9Scent.toggle()
 end)
 

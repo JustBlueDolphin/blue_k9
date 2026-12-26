@@ -241,7 +241,7 @@ function K9Menu.runPhysicalDrill(aidId, itemName)
 
     local newProg = BlueK9Logic.getSkillProgress(res.skillData and res.skillData[catId], Config.Progression)
     if res.unlockedNow then
-        ClientBridge.notify(('Skill Unlocked! %s — Lv.1 %s'):format(catLabel, newProg.rankLabel), 'success')
+        ClientBridge.notify(('Skill Unlocked! %s — Lv.%d %s'):format(catLabel, newProg.level, newProg.rankLabel), 'success')
     elseif res.leveledUp then
         ClientBridge.notify(('K9 Rank Up! %s reached Lv.%d %s!'):format(catLabel, newProg.level, newProg.rankLabel), 'success')
     elseif not newProg.unlocked then
@@ -557,7 +557,10 @@ openMainMenu = function()
     cachedIsSupervisor = state.isSupervisor == true
 
     if not state.authorized and not state.isSupervisor then
-        ClientBridge.notify('You are not authorized to access the K9 Unit menu.', 'error')
+        -- Other scripts may use this key too, so people outside the unit hear nothing.
+        if state.offDuty or K9Ped.isK9() then
+            ClientBridge.notify('You are not authorized to access the K9 Unit menu.', 'error')
+        end
         return
     end
 
@@ -876,17 +879,30 @@ ClientBridge.registerKeybind('menu', 'K9: Open K9 Unit Menu', Config.Keybinds.Me
     openMainMenu()
 end)
 
--- Refresh supervisor flag once on startup so supervisors get ox_target Certify on K9 players
+-- Supervisor flag and owned skills, so ox_target canInteract checks are right. Reloaded on spawn, job and duty changes.
+local refreshSeq = 0
+local function refreshState()
+    refreshSeq = refreshSeq + 1
+    local mine = refreshSeq
+    local st = lib.callback.await('blue_k9:server:getState', false)
+    if not st or mine ~= refreshSeq then return end -- a newer refresh is on its way
+    cachedIsSupervisor = st.isSupervisor == true
+    -- The server sends no skills to someone who is not authorized, which clears them after losing the job.
+    if type(st.skills) == 'table' then
+        K9Scent.setSkillProfile(st.skills, st.skillData or {})
+    end
+end
+
 CreateThread(function()
     Wait(2500)
-    local st = lib.callback.await('blue_k9:server:getState', false)
-    if st then
-        cachedIsSupervisor = st.isSupervisor == true
-        if st.authorized then
-            K9Scent.setSkillProfile(st.skills or {}, st.skillData or {})
-        end
-    end
+    refreshState()
 end)
+
+RegisterNetEvent('QBCore:Client:OnPlayerLoaded', function() CreateThread(refreshState) end)
+RegisterNetEvent('QBCore:Client:OnJobUpdate', function() CreateThread(refreshState) end)
+RegisterNetEvent('QBCore:Client:SetDuty', function() CreateThread(refreshState) end)
+RegisterNetEvent('esx:playerLoaded', function() CreateThread(refreshState) end)
+RegisterNetEvent('esx:setJob', function() CreateThread(refreshState) end)
 
 -- Global ox_target options for K9 tracking, apprehension, cruiser hop-in, and Handler <-> K9 RP
 CreateThread(function()
@@ -1085,14 +1101,3 @@ CreateThread(function()
     })
 end)
 
--- Preload owned skills once player spawns so ox_target canInteract checks work immediately
-CreateThread(function()
-    Wait(2500)
-    local state = lib.callback.await('blue_k9:server:getState', false)
-    if state then
-        if type(state.skills) == 'table' then
-            K9Scent.setSkillProfile(state.skills, state.skillData)
-        end
-        K9Scent.setDecoy(state.isDecoy == true)
-    end
-end)

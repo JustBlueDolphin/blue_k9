@@ -455,5 +455,7 @@ end
 AddEventHandler('onResourceStop', function(res)
     if res == GetCurrentResourceName() then
         K9Vfx.clearAll()
+        for asset in pairs(loadedAssets) do RemoveNamedPtfxAsset(asset) end
+        loadedAssets = {}
     end
 end)
