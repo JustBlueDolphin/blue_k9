@@ -584,7 +584,7 @@ openMainMenu = function()
         options[#options + 1] = {
             title = active and 'Deactivate Scent Mode' or 'Activate Scent Mode',
             description = scentDesc,
-            icon = 'fas fa-nose',
+            icon = 'fas fa-wind',
             iconColor = active and '#4ade80' or '#38bdf8',
             onSelect = function()
                 K9Scent.toggle()

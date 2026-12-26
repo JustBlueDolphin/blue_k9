@@ -2,6 +2,17 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.9 (2026-12-26)
+
+Repairs only: no new settings and no database changes.
+
+- **Getting out of a vehicle as a K9**: the dog stands next to the door on its feet straight away. It no longer plays the game's exit animation for people, falls over or gets hurt. This also goes for police scripts that take the dog out of the vehicle.
+- The dog stays in while the vehicle moves, with the message "Wait until the vehicle has stopped."
+- Fixed: "Activate Scent Mode" in the `F6` menu had no icon.
+- `tests/k9_ped_test.lua` now covers getting out as well.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.8 (2026-12-26)
 
 One new optional setting (`Config.K9Ped.EnterVehicleMs`) and no database changes.

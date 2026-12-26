@@ -1,6 +1,6 @@
 -- Run from the resource root with Lua 5.4+. A dog gets in after a progress bar, back seats first, and in and out with F.
 local vector = {}
-local function vec(x) return setmetatable({ x = x }, vector) end
+local function vec(x, z) return setmetatable({ x = x, y = 0, z = z or 0 }, vector) end
 function vector.__sub(a, b) return vec(a.x - b.x) end
 function vector.__len(v) return math.abs(v.x) end
 
@@ -9,6 +9,7 @@ local at = { [DOG] = 0, [CAR] = 3, [OTHER] = -9 } -- the dog looks towards CAR
 local taken, lock, model, clock = {}, 1, 'a_c_shepherd', 100000
 local seat, pose, bars, notes, whileBar, finished, running = nil, nil, {}, {}, nil, true, false
 local pressed, blocked, typing, threads = false, false, false, {}
+local speed, height, ground, thrown = 0, 0, 0, false -- of the vehicle, of the dog, below the dog, through the windscreen
 local cache, me = { ped = DOG, vehicle = false }, {}
 
 local env = setmetatable({
@@ -35,13 +36,20 @@ local env = setmetatable({
     PlayerPedId = function() return DOG end, PlayerId = function() return 0 end,
     DoesEntityExist = function() return true end,
     GetEntityModel = function() return model end,
-    GetEntityCoords = function(entity) return vec(at[entity]) end,
+    GetEntityCoords = function(entity) return vec(at[entity], entity == DOG and height) end,
     GetOffsetFromEntityInWorldCoords = function(entity, _, forward) return vec(at[entity] + forward) end,
     GetGameTimer = function() return clock end,
     IsVehicleSeatFree = function(_, s) return not taken[s] end,
     GetVehicleDoorLockStatus = function() return lock end,
     IsPedInAnyVehicle = function() return seat ~= nil end, GetVehiclePedIsIn = function() return CAR end,
-    SetPedIntoVehicle = function(_, veh, s) assert(veh == CAR, 'the wrong vehicle') seat = s end, TaskLeaveVehicle = function() seat = nil end,
+    SetPedIntoVehicle = function(_, veh, s) assert(veh == CAR, 'the wrong vehicle') seat = s end,
+    TaskLeaveVehicle = function(_, _, flags)
+        assert(flags == 16, 'no exit animation, it is made for people')
+        seat, height = nil, 1.6 -- the height of a person
+    end,
+    GetEntitySpeed = function() return speed end, IsPedRagdoll = function() return thrown end,
+    GetGroundZFor_3dCoord = function() return true, ground end,
+    SetEntityCoords = function(entity, x, _, z) at[entity], height = x, z end,
     TaskPlayAnim = function(_, _, clip) pose = clip end, ClearPedTasks = function() pose = nil end,
     RestorePlayerStamina = function() end,
     DisableControlAction = function(_, key) blocked = blocked or key == ENTER end,
@@ -89,10 +97,8 @@ finished, running = true, true
 assert(not hop() and #bars == 0, 'no second bar behind the first')
 running = false
 
----One frame with F pressed `after` ms, then the frames until everything it started is done.
-local function press(after)
-    clock = clock + (after or 5000)
-    bars, notes, pressed, blocked = {}, {}, true, false
+---The frames until everything that was started is done.
+local function frames()
     for _ = 1, 3 do
         for i = 1, #threads do
             if coroutine.status(threads[i]) == 'suspended' then assert(coroutine.resume(threads[i])) end
@@ -103,6 +109,14 @@ local function press(after)
     return seat
 end
 
+---One frame with F pressed `after` ms, then the rest.
+local function press(after)
+    clock = clock + (after or 5000)
+    frames()
+    bars, notes, pressed, blocked = {}, {}, true, false
+    return frames()
+end
+
 -- F on a dog: the game never gets the key on foot, the bar takes its place. In a vehicle it gets the dog out.
 assert(press() == 1 and #bars == 1 and blocked and pose == 'sit')
 assert(press(300) == 1 and pose == 'sit', 'a double press leaves the dog in its seat')
@@ -111,6 +125,24 @@ assert(not press(300) and #bars == 0, 'still getting out')
 at[OTHER] = -2.9
 assert(press() == 1 and not press(), 'the car it faces, not the closer one behind it')
 assert(press() == 1 and pose == 'sit' and not press(), 'and once more')
+
+-- Out with F or taken out by another script, the dog lands on its feet instead of dropping from the height of a person.
+local function warp() env.TaskLeaveVehicle(DOG, CAR, 16) return frames() end
+for _, out in ipairs({ press, warp }) do
+    assert(press() == 1 and not out() and height == 0 and at[DOG] == 0)
+end
+ground = -10
+assert(press() == 1 and not warp() and height == 1.6, 'no ground close below, as on a ship: it drops there')
+ground, thrown = 0, true
+assert(press() == 1 and not warp() and height == 1.6, 'thrown through the windscreen, it flies')
+thrown, height = false, 0
+
+assert(press() == 1)
+speed = 2.1
+assert(press() == 1 and #notes == 1 and pose == 'sit', 'stays in a moving vehicle')
+speed = 0
+assert(not press() and #notes == 0, 'and gets out when it stands')
+
 lock = 2
 assert(not press() and #bars == 0 and #notes == 1 and blocked, 'locked')
 lock, me.isDead = 1, true
