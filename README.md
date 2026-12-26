@@ -58,7 +58,7 @@ The installable release ZIP contains the compiled FiveM assets in `stream/`. Eac
   - Optional trainable `apprehension` discipline (`Config.Apprehension`) lets K9s lunge and latch onto fleeing suspects on foot via **`ox_target`** or optional keybind, causing a brief stumble/ragdoll and movement slow scaled by rank, with per-target immunity to prevent stunlocking.
 - **Dedicated K9 Character Actions & Handler ↔ K9 `ox_target` RP**:
   - Built for dedicated K9 characters whose approved dog ped (e.g. `a_c_shepherd`, `a_c_rottweiler`, `a_c_husky`, `a_c_retriever`, `onx_k9dobermann`) is assigned via `illenium-appearance` / staff.
-  - K9s get **Bark / Alert**, **Sniff**, **Sit**, **Lay Down**, **Infinite Stamina**, and **`ox_target` Cruiser Hop In / Out**.
+  - K9s get **Bark / Alert**, **Sniff**, **Sit**, **Lay Down**, **Infinite Stamina**, and **Cruiser Hop In / Out** with `F`, `F6` or `ox_target` (a short progress bar instead of an entry animation, back seats first).
   - On-duty LEO handlers targeting a K9 player get **Pet / Praise K9** (animation + shaves cooldown off Scent Mode), **Put K9 in / Take K9 Out of Cruiser**, and (for supervisors) **Supervisor: Certify K9**.
 
 ## Requirements
@@ -85,6 +85,7 @@ The installable release ZIP contains the compiled FiveM assets in `stream/`. Eac
 | --- | --- | --- |
 | Keybind: Scent Mode | `G` | Toggle Scent Vision on / off |
 | Keybind: K9 Menu | `F6` | Open Police K9 Unit menu (skills, focus filter, tracking, dog actions) |
+| Enter / exit vehicle key, on a K9 ped | `F` | Get into the vehicle in front of the dog after a progress bar (`Config.K9Ped.EnterVehicleMs`), and out again. Back seats first, then the front passenger seat, never the driver's seat or a locked vehicle |
 | Keybind: Bark / Alert | *(bindable)* | Signal a positive hit to your handler |
 | Keybind: Track | *(bindable)* | Sniff crime scene or nearest ground scent trail |
 | Keybind: Apprehension | *(bindable)* | Lunge / leg-latch onto a fleeing suspect on foot |
