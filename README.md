@@ -85,7 +85,7 @@ The installable release ZIP contains the compiled FiveM assets in `stream/`. Eac
 | --- | --- | --- |
 | Keybind: Scent Mode | `G` | Toggle Scent Vision on / off |
 | Keybind: K9 Menu | `F6` | Open Police K9 Unit menu (skills, focus filter, tracking, dog actions) |
-| Enter / exit vehicle key, on a K9 ped | `F` | Get into the vehicle in front of the dog after a progress bar (`Config.K9Ped.EnterVehicleMs`), and out again. Back seats first, then the front passenger seat, never the driver's seat or a locked vehicle |
+| Enter / exit vehicle key, on a K9 ped | `F` | Get into the vehicle in front of the dog after a progress bar (`Config.K9Ped.EnterVehicleMs`), and out again next to the door once it has stopped. Back seats first, then the front passenger seat, never the driver's seat or a locked vehicle |
 | Keybind: Bark / Alert | *(bindable)* | Signal a positive hit to your handler |
 | Keybind: Track | *(bindable)* | Sniff crime scene or nearest ground scent trail |
 | Keybind: Apprehension | *(bindable)* | Lunge / leg-latch onto a fleeing suspect on foot |

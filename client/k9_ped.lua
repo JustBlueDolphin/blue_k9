@@ -122,10 +122,14 @@ function K9Ped.exitVehicle()
     local ped = PlayerPedId()
     if not IsPedInAnyVehicle(ped, false) then return end
     local veh = GetVehiclePedIsIn(ped, false)
+    if GetEntitySpeed(veh) > 2.0 then
+        ClientBridge.notify('Wait until the vehicle has stopped.', 'error')
+        return
+    end
     lastVehicleMoveMs = GetGameTimer()
     loopingAction = nil
     ClearPedTasks(ped)
-    TaskLeaveVehicle(ped, veh, 0)
+    TaskLeaveVehicle(ped, veh, 16) -- 16 = straight to the door: the exit animation is made for people and twists a dog
 end
 
 ---Toggle K9 vehicle entry / exit for `targetVeh` (or nearest vehicle).
@@ -164,9 +168,23 @@ local function onVehicleKey()
     K9Ped.toggleVehicle(veh)
 end
 
+---Without its exit animation, the game lets a dog out at the height of a person: it drops more than a metre, falls over
+---and gets hurt.
+---@param ped number
+local function putOnGround(ped)
+    if IsPedRagdoll(ped) then return end -- thrown through the windscreen
+
+    local at = GetEntityCoords(ped)
+    local found, ground = GetGroundZFor_3dCoord(at.x, at.y, at.z, true)
+    if found and at.z - ground < 3.0 then
+        SetEntityCoords(ped, at.x, at.y, ground, false, false, false, false)
+    end
+end
+
 -- The game's entry animation is made for people, and the full-body sitting pose can keep it from reading its exit key:
 -- on a K9 ped the enter / exit key (F) works through toggleVehicle instead.
 CreateThread(function()
+    local wasInside = false
     while true do
         if ClientBridge.isK9Ped(cache.ped) then
             DisableControlAction(0, 23, true)
@@ -175,6 +193,11 @@ CreateThread(function()
             if pressed then
                 CreateThread(onVehicleKey) -- own thread, so the key stays blocked while the bar runs
             end
+
+            -- Here and not in exitVehicle, because police scripts take players out of a vehicle in the same way
+            local inside = IsPedInAnyVehicle(cache.ped, false)
+            if wasInside and not inside then putOnGround(cache.ped) end
+            wasInside = inside
             Wait(0)
         else
             Wait(250)
