@@ -790,6 +790,9 @@ Config.K9Ped = {
     -- Infinite stamina perk while playing as a K9 dog ped.
     InfiniteStamina = true,
 
+    -- Length (ms) of the progress bar before a K9 is seated in a vehicle (rear seats first, no entry animation).
+    EnterVehicleMs = 4000,
+
     -- Animations for K9 actions (works on large GTA dog skeletons: shepherd, rottweiler, husky, retriever).
     Animations = {
         sniff = {

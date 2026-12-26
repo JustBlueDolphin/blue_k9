@@ -4,6 +4,7 @@
 K9Ped = {}
 
 local loopingAction = nil
+local lastVehicleMoveMs = 0 -- when the dog last got in or started to get out
 
 function K9Ped.isK9()
     return ClientBridge.isK9Ped(PlayerPedId())
@@ -48,9 +49,24 @@ function K9Ped.playAction(actionName, silent)
     end
 end
 
----Seat the K9 ped into the rear seat of `veh` (or nearest vehicle within 5m).
+---First free seat for a K9: rear seats (1, 2), then front passenger (0). Tells the player when there is none.
+---@param veh number
+---@return number?
+local function pickSeat(veh)
+    local seatOrder = { 1, 2, 0 }
+    for i = 1, #seatOrder do
+        local s = seatOrder[i]
+        if IsVehicleSeatFree(veh, s) then return s end
+    end
+    ClientBridge.notify('No free seat available in that vehicle.', 'error')
+end
+
+---Seat the K9 ped into the rear seat of `veh` (or nearest vehicle within 5m) after a short progress bar.
 ---@param targetVeh number?
 function K9Ped.enterVehicle(targetVeh)
+    -- ox_lib would queue a second bar behind the running one
+    if lib.progressActive() then return end
+
     local ped = PlayerPedId()
     if not ClientBridge.isK9Ped(ped) then
         ClientBridge.notify('You must be on a K9 ped to use K9 vehicle entry.', 'error')
@@ -66,24 +82,38 @@ function K9Ped.enterVehicle(targetVeh)
         return
     end
 
-    -- Prefer rear seats (1, 2) then front passenger (0)
-    local seatOrder = { 1, 2, 0 }
-    local chosenSeat = nil
-    for i = 1, #seatOrder do
-        local s = seatOrder[i]
-        if IsVehicleSeatFree(veh, s) then
-            chosenSeat = s
-            break
-        end
-    end
+    if not pickSeat(veh) then return end
 
-    if not chosenSeat then
-        ClientBridge.notify('No free seat available in that vehicle.', 'error')
+    local reach = #(GetEntityCoords(ped) - GetEntityCoords(veh)) + 2.0
+    local completed = lib.progressBar({
+        duration = tonumber(Config.K9Ped.EnterVehicleMs) or 4000,
+        label = 'Hopping in...',
+        useWhileDead = false,
+        allowSwimming = true, -- into a boat from the water
+        canCancel = true,
+        disable = {
+            move = true,
+            combat = true,
+        },
+    })
+    if not completed then
+        ClientBridge.notify('Vehicle entry cancelled.', 'inform')
         return
     end
 
-    SetPedIntoVehicle(ped, veh, chosenSeat)
-    Wait(100)
+    if #(GetEntityCoords(ped) - GetEntityCoords(veh)) > reach then
+        ClientBridge.notify('That vehicle moved away.', 'error')
+        return
+    end
+
+    -- Someone may have taken the seat while the bar ran
+    local seat = pickSeat(veh)
+    if not seat then return end
+
+    lastVehicleMoveMs = GetGameTimer()
+    SetPedIntoVehicle(ped, veh, seat)
+    Wait(250) -- noshuff in qbx_smallresources seats the player once more in this time, which would end the pose
+    loopingAction = nil -- still 'carSit' if the last ride ended without exitVehicle; playAction would toggle it off
     K9Ped.playAction('carSit', true)
 end
 
@@ -92,6 +122,7 @@ function K9Ped.exitVehicle()
     local ped = PlayerPedId()
     if not IsPedInAnyVehicle(ped, false) then return end
     local veh = GetVehiclePedIsIn(ped, false)
+    lastVehicleMoveMs = GetGameTimer()
     loopingAction = nil
     ClearPedTasks(ped)
     TaskLeaveVehicle(ped, veh, 0)
@@ -113,6 +144,43 @@ function K9Ped.toggleVehicle(targetVeh)
 
     K9Ped.enterVehicle(targetVeh)
 end
+
+local function onVehicleKey()
+    -- A blocked key still reports its press while the player is down, typing or in the pause menu
+    if LocalPlayer.state.isDead or IsNuiFocused() or IsPauseMenuActive() then return end
+    -- A double press must not send the dog straight out again, or start the exit over
+    if GetGameTimer() - lastVehicleMoveMs < 1500 then return end
+
+    -- Measured from a step ahead: between two parked cars the one the dog faces is meant
+    local ahead = GetOffsetFromEntityInWorldCoords(cache.ped, 0.0, 1.0, 0.0)
+    local veh = cache.vehicle or lib.getClosestVehicle(ahead, 5.0, false)
+    if not veh then return end
+
+    if not cache.vehicle and GetVehicleDoorLockStatus(veh) > 1 then
+        ClientBridge.notify('That vehicle is locked.', 'error')
+        return
+    end
+
+    K9Ped.toggleVehicle(veh)
+end
+
+-- The game's entry animation is made for people, and the full-body sitting pose can keep it from reading its exit key:
+-- on a K9 ped the enter / exit key (F) works through toggleVehicle instead.
+CreateThread(function()
+    while true do
+        if ClientBridge.isK9Ped(cache.ped) then
+            DisableControlAction(0, 23, true)
+            local pressed = IsDisabledControlJustPressed(0, 23)
+            if cache.vehicle then pressed = IsControlJustPressed(0, 75) end
+            if pressed then
+                CreateThread(onVehicleKey) -- own thread, so the key stays blocked while the bar runs
+            end
+            Wait(0)
+        else
+            Wait(250)
+        end
+    end
+end)
 
 -- Maintain infinite stamina while playing on a K9 ped if enabled
 CreateThread(function()

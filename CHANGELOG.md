@@ -2,6 +2,16 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## Unreleased
+
+- **Getting into a vehicle as a K9**: a 4-second progress bar (`Config.K9Ped.EnterVehicleMs`), then the dog sits in the vehicle. Back seats first, then the front passenger seat. This goes for the `F6` menu, `ox_target` and a handler who puts the dog in.
+- **The enter / exit key (`F`)** now does the same on a K9 ped, instead of the game's entry animation for people. It takes the vehicle in front of the dog, never a locked one or the driver's seat, and gets the dog out again. It does nothing while the dog is down on servers that set the `isDead` state.
+- The dog stays where it is when the bar is cancelled or the vehicle drives off.
+- Fixed: the sitting pose could be missing, on servers with `qbx_smallresources` or when the dog had left its last vehicle in another way than through this script.
+- New test: `tests/k9_ped_test.lua`.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.7 (2026-12-26)
 
 Repairs only: no new settings and no database changes.
