@@ -2,6 +2,33 @@
 
 All notable changes to `blue_k9` are documented in this file.
 
+## 1.1.7 (2026-12-26)
+
+Repairs only: no new settings and no database changes.
+
+- **Skills and XP**
+  - `Config.Skills.Mode = 'all'`: the first find, drill or forgotten skill no longer cuts the dog down to a few smells, and no longer wipes XP in the saved profile. XP earned on a lent skill is kept for when the dog learns it.
+  - Certifying a dog again, a dog picking its own skills, the `SetSkills` export and unlocking a skill with drills keep the XP the dog already has. A learned skill that is taken away still loses its XP.
+  - The unlock message shows the real level instead of always "Lv.1".
+- **Handler options** (Pet / Praise K9, Put K9 in / Take K9 out of Cruiser) never showed. They now follow `Config.Access`, like the server, and change with your job and duty.
+- **Scent**
+  - Items in a closed `ox_inventory` backpack are smelled again after the inventory has dropped that bag from memory.
+  - The weather comes from the server when your weather script publishes it (`GlobalState.weather`).
+  - Switching Scent Mode off and on quickly no longer leaves the old scan running next to the new one.
+  - The server answers scans at the pace of `ScanIntervalMs`, however often a client asks.
+- **Tracking**
+  - A passenger no longer leaves the driver's scent on a car.
+  - After a character switch the next character starts without the old one's trail.
+  - Water washes a trail at most every 20 seconds, and never while sitting in a vehicle.
+- **Apprehend**: a dead dog can no longer bite, nor a dog that is down on servers that set the `isDead` state.
+- Praise and the cruiser options only work on authorized K9 players. Profile and drop ids from clients are checked.
+- F6 and the Scent Mode key stay quiet for players who are not a K9, so other scripts can share the keys.
+- Fixed an error at every start (a call to a function that no longer exists). Particle files are unloaded when the resource stops.
+- Less work per tick: on-duty officers are listed once on Qbox, and the gunshot check sleeps unless you aim or fire.
+- New tests: `tests/server_test.lua`.
+
+**Made with AI** at JustBlueDolphin's request.
+
 ## 1.1.6 (2026-12-09)
 
 - Added full **skill-rank scaling** across `Config.Progression.Levels` (`Lv.1 Novice` → `Lv.4 Master`) so progression visibly transforms a K9's nose:
