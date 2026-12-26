@@ -9,12 +9,10 @@ for modelName, enabled in pairs(Config.K9Ped.AllowedModels or {}) do
     end
 end
 
-local leoJobSet = {}
-for i = 1, #(Config.Permissions and Config.Permissions.Jobs or {}) do
-    local j = Config.Permissions.Jobs[i]
-    if type(j) == 'string' then
-        leoJobSet[j:lower()] = true
-    end
+---Same job rule as the server bridge.
+local function isLeoJob(job)
+    local access = Config.Access
+    return (access.AllowedJobs or {})[job.name] == true or (access.AllowedJobTypes or {})[job.type or ''] == true
 end
 
 function ClientBridge.notify(description, ntype, title)
@@ -35,34 +33,20 @@ end
 ---Lightweight client check for showing Handler ox_target options (server always validates authoritatively).
 ---@return boolean
 function ClientBridge.isOnDutyLeo()
-    if Config.Permissions and Config.Permissions.AllowAll then
-        return true
-    end
-    local requireDuty = Config.Permissions and Config.Permissions.RequireOnDuty == true
-
     if GetResourceState('qbx_core') == 'started' then
         local ok, pd = pcall(function() return exports.qbx_core:GetPlayerData() end)
         if ok and type(pd) == 'table' and type(pd.job) == 'table' then
-            local name = type(pd.job.name) == 'string' and pd.job.name:lower() or ''
-            if leoJobSet[name] then
-                return (not requireDuty) or (pd.job.onduty == true)
-            end
-            return false
+            return isLeoJob(pd.job) and pd.job.onduty == true
         end
     elseif GetResourceState('qb-core') == 'started' then
         local ok, pd = pcall(function() return exports['qb-core']:GetCoreObject().Functions.GetPlayerData() end)
         if ok and type(pd) == 'table' and type(pd.job) == 'table' then
-            local name = type(pd.job.name) == 'string' and pd.job.name:lower() or ''
-            if leoJobSet[name] then
-                return (not requireDuty) or (pd.job.onduty == true)
-            end
-            return false
+            return isLeoJob(pd.job) and pd.job.onduty == true
         end
     elseif GetResourceState('es_extended') == 'started' then
         local ok, pd = pcall(function() return exports.es_extended:getSharedObject().GetPlayerData() end)
         if ok and type(pd) == 'table' and type(pd.job) == 'table' then
-            local name = type(pd.job.name) == 'string' and pd.job.name:lower() or ''
-            return leoJobSet[name] == true
+            return isLeoJob(pd.job)
         end
     end
 
